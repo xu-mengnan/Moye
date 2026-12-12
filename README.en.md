@@ -25,7 +25,14 @@ A lightweight, local-first Markdown editor with a Chinese interface. Edit the li
 
 The Windows binary is unsigned. The macOS app is ad hoc signed and has not been notarized by Apple. Check SHA256SUMS.txt on the release page. If your system blocks the app, try the browser version or build from source.
 
-## What's new in v0.5.0
+## What's new in v0.6.0
+
+Moye’s new icon shows a green feather on a white background. Commands from the former 更多操作 (More) menu now appear in the top menu bar alongside common editing tools. The toolbar and view mode buttons remain available.
+
+- **Mouse.** Click a menu to open it, then hover to switch between 文件 (File), 编辑 (Edit), 视图 (View), 搜索 (Search), 工具 (Tools) and 帮助 (Help).
+- **Keyboard.** Press F10 to open 文件 (File). Use ← and → to switch menus, ↑ and ↓ to select a command, Enter to run it and Esc to close the menu. See 帮助 → 快捷键 for other shortcuts.
+
+## Working with files and folders
 
 - **Full-text search.** Press Ctrl / ⌘ + Alt + F to search the current folder and open documents, including unsaved edits. Use ↑ and ↓ to select a match and Enter to jump to it. Search shows up to 500 matches. Folder scans cover up to 50,000 entries and skip files larger than 16 MiB.
 - **Links between notes.** Follow relative links such as `[Transactions](./database.md#transactions)` with a click in reading mode or Ctrl / ⌘ + click in live mode. Use Alt + Left and Alt + Right to go back and forward. You may need to select files outside the authorized folder.
@@ -38,14 +45,14 @@ The Windows binary is unsigned. The macOS app is ad hoc signed and has not been 
 
 - Click any cell in live mode to edit a Markdown table. Insert or remove rows and columns, set alignment and paste tab-separated data.
 - On desktop, use the folder tree to create, rename and move documents or directories. Check links between notes manually after a move. Browser users can create entries with a writable directory handle.
-- Collapse sections with the arrows beside headings. Saving, printing and exporting always include the full text.
+- Click the arrow beside a heading to collapse a section, or choose 视图 → 折叠全部标题 to collapse all sections. Saving, printing and exporting always include the full text.
 - Type `/` at the beginning of a line to find templates for a table of contents, footnotes, highlights, superscripts, subscripts, front matter and GitHub alerts.
 - Open a folder or individual UTF-8 files. Switch tabs, browse the outline, edit Markdown, toggle tasks, search, replace and enter focus mode.
 - Copy highlighted code, typeset math with KaTeX and preview common Mermaid syntax using beautiful-mermaid. Some diagrams are unsupported.
 - On desktop, pasted images go into a sibling `.assets` directory by default. New drafts embed images until first save. Include the image folder when sharing the Markdown file. The browser edition embeds inserted images.
 - Use Ctrl / ⌘ + S to save. Desktop saves check for external changes and stage writes in the same directory. Closing a tab keeps the local draft.
-- Preview and restore local versions via 更多操作 → 历史版本. Saving is a separate step. Up to 20 text snapshots per document, 100 MiB total. Drafts and versions do not sync across devices. Back up files before clearing storage.
-- Export standalone HTML with loaded local images or print to PDF. Remote images are off by default. Review embedded content before sharing.
+- Preview and restore local versions via 文件 → 历史版本. Saving is a separate step. Up to 20 text snapshots per document, 100 MiB total. Drafts and versions do not sync across devices. Back up files before clearing storage.
+- Use the 文件 menu to export standalone HTML with loaded local images or print to PDF. Remote images are off by default. Review embedded content before sharing.
 
 ## Development
 
@@ -53,4 +60,4 @@ Use Node.js 24. Run `npm ci`, `npm test`, then `npm run build`. To test in a dis
 
 Native builds use Tauri 2 and Rust. Run `./desktop/build.ps1` with MSVC and the Windows SDK or `bash desktop/build-macos.sh` with Xcode tools. [User guide (Chinese)](docs/usage.md) · [Build guide](desktop/README.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](docs/roadmap.md) · [Privacy](docs/privacy.md) · [Security](SECURITY.md) · [Report a problem](https://github.com/xu-mengnan/Moye/issues/new/choose)
 
-Released under the [MIT License](LICENSE). Third-party notices are available in the editor and in the desktop packages.
+Released under the [MIT License](LICENSE). Third-party notices are available under 帮助 → 开源许可 and in the desktop packages.

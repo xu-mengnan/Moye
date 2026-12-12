@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 export default async function treeSmoke(page) {
   const button=(name,parent=page)=>parent.getByRole('button',{name,exact:true})
   const entry=relative=>page.locator('[data-entry="'+relative+'"]')
-  const choose=label=>page.getByRole('menuitem',{name:label,exact:true}).click()
+  const choose=label=>page.locator('#menu').getByRole('menuitem',{name:label,exact:true}).click()
   const operate=async(relative,label)=>{
     if (relative) await entry(relative).locator('.tree-actions').click()
     else await button('新建文件或文件夹').click()
@@ -107,7 +107,7 @@ export default async function treeSmoke(page) {
   await button('移动到这里',dialog).click()
   await entry('资料/公园.md').waitFor()
   assert.match(await page.locator('.cm-content').innerText(),/未存的内容/)
-  await page.locator('[data-action="save"]').click()
+  await page.locator('.operations [data-action="save"]').click()
   await page.waitForFunction(()=>!!window.saved)
   const saved=await page.evaluate(()=>window.saved)
   assert.equal(saved.path,'D:\\笔记\\资料\\公园.md')

@@ -554,11 +554,18 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
       toast('未获得访问权限，请重新选择文件夹')
     })
   }
+  // A folder picked from the menubar or keyboard can arrive with the tree hidden.
+  // Reveal it only on a successful choice, never on cancel or session restore.
+  function showPickedFolder(source) {
+    document.querySelector('#app').classList.remove('no-side','focused')
+    section.closest('.tree').scrollTop=0
+    return display(source)
+  }
   async function pick() {
     if (writing || busy()) return
     if (desktop) {
       const result=await native('open_workspace')
-      if (result) return display(nativeFolder(result))
+      if (result) return showPickedFolder(nativeFolder(result))
       return
     }
     if (window.showDirectoryPicker) {
@@ -567,7 +574,7 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
       catch (e) {
         if (!['SecurityError','TypeError','NotSupportedError'].includes(e.name)) throw e
       }
-      if (handle) return display({handle,name:handle.name,token:handle.queryPermission?uid():undefined})
+      if (handle) return showPickedFolder({handle,name:handle.name,token:handle.queryPermission?uid():undefined})
     }
     if (!('webkitdirectory' in input)) return toast('浏览器不支持选择文件夹，请使用「打开」多选文档')
     input.click()
@@ -576,7 +583,7 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
     const source=folderFromFiles(input.files)
     input.value=''
     if (!source.name) return toast('所选文件夹中没有可打开的文档')
-    return display(source)
+    return showPickedFolder(source)
   })
   choose.onclick=change.onclick=run(pick)
   fold.onclick=()=>{

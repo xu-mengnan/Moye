@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
+import {selectMenu} from './menubar-browser.mjs'
 
 export default async function markdownSmoke(page) {
   const content=page.locator('.cm-content')
@@ -74,8 +75,7 @@ export default async function markdownSmoke(page) {
   assert.ok(await reader.evaluate(el=>[...el.querySelectorAll('a')].every(a=>el.contains(document.getElementById(decodeURIComponent(a.hash.slice(1)))))))
   if (process.env.MOYE_PREVIEWS) await page.screenshot({path:'output/playwright/markdown/read.png'})
   const download=page.waitForEvent('download')
-  await cmd('more')
-  await cmd('html')
+  await selectMenu(page,'file','html')
   const html=await readFile(await (await download).path(),'utf8')
   assert.match(html,/class="md-toc"/)
   assert.match(html,/<mark>高亮<\/mark>/)

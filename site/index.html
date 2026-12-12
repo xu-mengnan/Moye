@@ -19,7 +19,7 @@
 <a class="navbutton" href="editor/">在线体验</a></nav></header>
 <main>
 <section class="hero">
-<a class="news" href="https://github.com/xu-mengnan/Moye/releases/tag/v{{version}}"><b>v{{version}}</b> 全文搜索、跨文档跳转与代码折叠 ↗</a>
+<a class="news" href="https://github.com/xu-mengnan/Moye/releases/tag/v{{version}}"><b>v{{version}}</b> 顶部菜单栏与白底墨羽图标 ↗</a>
 <h1>打开即写，<em>落笔成章</em>。</h1>
 <p>一款轻量的中文 Markdown 编辑器。<br>无需登录，离线写作，直接保存到你的文件夹。</p>
 <div class="actions"><a href="#download" class="solid"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载墨页</a>
@@ -31,7 +31,7 @@
 <div class="switch" role="group" aria-label="切换界面预览"><button data-img="day" aria-pressed="true">日常写作</button><button data-img="table" aria-pressed="false">编辑表格</button><button data-img="tech" aria-pressed="false">代码与公式</button><button data-img="night" aria-pressed="false">深色模式</button></div>
 <a href="editor/" aria-label="打开在线编辑器"><img width="1320" height="880" id="screen" src="day.png" alt="墨页日常写作界面"></a>
 <div class="columns">
-<div><h3>找到那一段笔记</h3><p>在整个文件夹里搜索正文，按 Enter 跳到匹配的那一行。沿着链接读到另一篇笔记，按 Alt + ← 回到原处。</p></div>
+<div><h3>找到那一段笔记</h3><p>用「搜索 → 全局搜索」查找整个文件夹里的正文，按 Enter 跳到匹配的那一行。沿着链接读到另一篇笔记，按 Alt + ← 回到原处。</p></div>
 <div><h3>写一篇技术笔记</h3><p>在代码块上方切换语言、查看行数或折叠代码，回车自动缩进。点进表格修改数据，用 KaTeX 排公式，用 Mermaid 画流程图。</p></div>
 <div><h3>从上次停下的地方继续</h3><p>重启后回到原来的阅读位置，收起的章节也会保持折叠。文件在别处改过时，打开差异对比，逐处选择要保留的修改。</p></div>
 </div>
@@ -47,6 +47,7 @@
 </div></section>
 <section class="wrap faq" id="faq">
 <h2>常见问题</h2>
+<details><summary>原来右上角的「更多操作」在哪里？</summary><p>顶部菜单栏按用途分组。「文件」里可以另存、导出或查看历史版本，「视图」里可以折叠全部标题，「工具」里可以检查外部修改或打开设置。点击菜单名后，移到其他菜单名上即可切换。也可以按 F10 打开菜单，用左右方向键切换菜单，上下方向键选择命令，按 Enter 执行，按 Esc 关闭。</p></details>
 <details><summary>怎样搜索还没打开的笔记？</summary><p>打开文件夹，按 Ctrl / ⌘ + Alt + F 搜索正文。未保存的修改也能搜到。最多显示 500 处匹配，文件夹搜索最多遍历 50,000 个条目，跳过大于 16 MiB 的磁盘文档。</p></details>
 <details><summary>浏览器里可以整理文件夹吗？</summary><p>获得目录写入权限后可以新建文档和文件夹。恢复目录和检查外部修改需要浏览器支持并授予相应权限。只导入文件清单时，下次需重新选择文件夹。移动和重命名请使用桌面版。</p></details>
 <details><summary>移动笔记后，图片和链接会怎样？</summary><p>桌面版会列出需要调整图片路径的文档，确认后才更新引用。移动目录时最多检查 5,000 个条目，跳过大于 16 MiB 的未加载文档。请手动核对跳过的文档和笔记之间的普通链接。</p></details>

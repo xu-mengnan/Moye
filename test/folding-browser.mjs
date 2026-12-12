@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import {selectMenu} from './menubar-browser.mjs'
 
 export default async function foldingSmoke(page) {
   const content=page.locator('.cm-content')
   const button=(area,name)=>area.getByRole('button',{name,exact:true})
   const act=id=>page.locator('[data-action="'+id+'"]:visible').first().click()
-  const menu=async id=>{await act('more');await act(id)}
+  const view=id=>selectMenu(page,'view',id)
   const jump=name=>button(page.locator('#outline'),name).click()
   const source=[
     '[TOC]','','# 折叠示例','','父节内容','','## 下级标题','','子节正文','',
@@ -22,7 +23,7 @@ export default async function foldingSmoke(page) {
   assert.doesNotMatch(await content.innerText(),/父节内容|子节正文|下级标题\n\n子节/)
   await content.locator('.heading-folded').first().click()
   await button(content,'展开「下级标题」').waitFor()
-  await menu('foldAll')
+  await view('foldAll')
   await act('source')
   assert.doesNotMatch(await content.innerText(),/父节内容|香蕉|尾章/)
   await act('new')
@@ -33,7 +34,7 @@ export default async function foldingSmoke(page) {
   assert.doesNotMatch(await content.innerText(),/父节内容|香蕉|尾章/)
   await jump('下级标题')
   await content.getByText('子节正文').waitFor()
-  await menu('unfoldAll')
+  await view('unfoldAll')
   assert.equal((await content.locator('.cm-line').allTextContents()).join('\n'),source)
   await act('live')
   await button(content,'折叠「折叠示例」').click()
@@ -45,20 +46,21 @@ export default async function foldingSmoke(page) {
   assert.equal(await reader.locator('table').isVisible(),false)
   await reader.locator('.md-toc a').filter({hasText:'下级标题'}).click()
   await reader.locator('table').waitFor()
-  await menu('foldAll')
+  await view('foldAll')
   assert.equal(await reader.locator('table').isVisible(),false)
   await page.emulateMedia({media:'print'})
   assert.ok(await reader.locator('table').isVisible())
+  assert.ok(await page.locator('#menubar').isHidden())
   assert.equal(await reader.locator('.heading-fold').first().isVisible(),false)
   await page.emulateMedia({media:'screen'})
   const download=page.waitForEvent('download')
-  await menu('html')
+  await selectMenu(page,'file','html')
   const html=await readFile(await (await download).path(),'utf8')
   assert.match(html,/<td>香蕉<\/td>/)
   assert.doesNotMatch(html,/section-hidden|heading-fold/)
   await jump('下级标题')
   await reader.locator('table').waitFor()
-  await menu('unfoldAll')
+  await view('unfoldAll')
   await reader.getByText('尾章').waitFor()
   await act('new')
   await page.keyboard.insertText('[TOC]\n\n#\n\n首节\n\n## 末节\n\n文末最后一行')

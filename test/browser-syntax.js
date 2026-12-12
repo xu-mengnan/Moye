@@ -37,8 +37,8 @@ async page => {
       return original.call(URL, blob)
     }
   })
-  await act('more')
-  await act('html')
+  await page.locator('#menubar [data-menu=file]').click()
+  await page.locator('#menu [data-action=html]').click()
   const html = await page.evaluate(() => window.generated)
   const preview = await page.context().newPage()
   try {

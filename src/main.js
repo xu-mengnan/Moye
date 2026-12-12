@@ -1,4 +1,5 @@
-import { $, $$, initUI, toast, error, popup, modal, keyHelp, settingsForm, mod } from './ui.js'
+import { $, $$, initUI, toast, error, modal, keyHelp, settingsForm, mod } from './ui.js'
+import { popup, closeMenu } from './menu.js'
 import { icon } from './icons.js'
 import { createEditor } from './editor.js'
 import { draft, library, preferences, remember } from './library.js'
@@ -42,7 +43,7 @@ function appearance() {
   root.style.setProperty('--width',prefs.width+'px')
   root.style.setProperty('--body',prefs.font==='serif' ? 'var(--serif)' : 'var(--sans)')
   $('#zoom').textContent = prefs.zoom+'%'
-  const theme = $('[data-action=theme]')
+  const theme = $('aside [data-action=theme]')
   theme.innerHTML = icon(prefs.dark?'sun':'moon')
   theme.title = prefs.dark ? '切换浅色模式' : '切换深色模式'
   theme.setAttribute('aria-label',theme.title)
@@ -62,7 +63,7 @@ function updateStatus() {
   el.innerHTML = icon(failed?'close':state==='saving'?'clock':'ok') + note
   el.setAttribute('aria-label',note)
   el.dataset.brief=failed?'失败':outside?'待检查':onDisk?'已保存':state==='saving'?'暂存中':(current.path||current.handle)?'未保存':'草稿'
-  el.title = failed ? '请立即保存到文件' : outside ? '可在更多操作中检查外部修改' : onDisk ? (current.path || '当前内容已写入磁盘') : '本地草稿仅供恢复，点击保存写入文件'
+  el.title = failed ? '请立即保存到文件' : outside ? '选择「工具 → 检查外部修改」' : onDisk ? (current.path || '当前内容已写入磁盘') : '本地草稿仅供恢复，点击保存写入文件'
   el.classList.toggle('warn',failed || modified || !!outside)
   if (failed) toast('无法保存本地草稿，请立即保存到文件')
   const title = (modified ? '● ' : '') + current.name + ' · 墨页'
@@ -96,8 +97,8 @@ function position() {
   const {line,col,length,heading,undo,redo} = editor.info()
   $('#position').textContent = length ? '已选 '+length+' 个字符' : '行 '+line+'，列 '+col
   $('#heading span').textContent = heading ? '标题 '+heading : '正文'
-  $('[data-action=undo]').disabled = !undo
-  $('[data-action=redo]').disabled = !redo
+  $('#toolbar [data-action=undo]').disabled = !undo
+  $('#toolbar [data-action=redo]').disabled = !redo
   if (mode!=='read') highlight(line)
 }
 function highlight(line) {
@@ -212,6 +213,7 @@ function restoreScroll(data) {
   requestAnimationFrame(()=>{restore();requestAnimationFrame(restore)})
 }
 function show(doc, focus=false) {
+  closeMenu()
   if (doc!==current) {
     closeTable()
     if (current) {
@@ -753,6 +755,47 @@ async function versions(doc) {
   toast('已恢复到编辑区，可撤销。保存后才会写入文件')
 }
 
+// Resolve document-specific commands on open, including browser file handles
+// and unsaved desktop drafts that have no path yet.
+function menuItems(group) {
+  switch (group) {
+    case 'file': return [
+      ['new','新建文档','plus'],['open','打开文件…','file'],['openFolder','打开文件夹…','folder',mod+'+Shift+O'],null,
+      ['save','保存','save'],['saveAs','另存为…','save'],
+      ...(!desktop?[['download','下载 Markdown 副本','download']]:[]),
+      ['history','历史版本','clock'],null,
+      ['html','导出 HTML','source'],['print','打印 / 导出 PDF','print']
+    ]
+    case 'edit': {
+      const {undo,redo}=editor.info()
+      const edit=(id,title,disabled=false)=>[id,title,id,undefined,mode==='read' || disabled]
+      return [
+        edit('undo','撤销',!undo),edit('redo','重做',!redo),null,
+        edit('bold','加粗'),edit('italic','斜体'),edit('strike','删除线'),edit('code','行内代码'),null,
+        edit('link','插入链接'),edit('image','插入图片'),edit('table','插入表格'),edit('block','插入代码块')
+      ]
+    }
+    case 'view': return [
+      ['sidebar',app.classList.contains('no-side')?'展开侧边栏':'收起侧边栏','sidebar'],
+      ['focus','专注模式','focus'],['theme',prefs.dark?'切换浅色模式':'切换深色模式',prefs.dark?'sun':'moon'],null,
+      ['foldAll','折叠全部标题','fold',mode==='read'?'':mod+'+Alt+['],
+      ['unfoldAll','展开全部标题','unfold',mode==='read'?'':mod+'+Alt+]'],null,
+      ['larger','放大','plus',undefined,prefs.zoom>=170],['smaller','缩小','minus',undefined,prefs.zoom<=70],
+      ['reset','恢复默认字号','reset']
+    ]
+    case 'search': return [
+      ['find','查找与替换','search'],['workspaceSearch','全局搜索','workspaceSearch',mod+'+Alt+F']
+    ]
+    case 'tools': return [
+      ...(current.path || current.handle?[['compare','检查外部修改','file']]:[]),
+      current.path ? ['retryImages','重新加载本地图片','image'] :
+        current.images ? ['detach','取消图片文件夹关联','folder'] : ['attach','关联图片文件夹…','folder'],
+      null,['settings','设置','settings']
+    ]
+    case 'help': return [['keys','快捷键','keyboard'],['licenses','开源许可','book']]
+  }
+}
+
 async function action(id,button) {
   if (['live','source','read'].includes(id)) {
     setMode(!button && mode===id ? id==='read'?lastMode:'live' : id)
@@ -763,6 +806,7 @@ async function action(id,button) {
     case 'compare': return external.resolve(current)
     case 'dismissChange': return external.dismiss()
     case 'workspaceSearch': return workspace.search()
+    case 'openFolder': return workspace.pick()
     case 'retryImages': return retryImages(current,toast)
     case 'new': return fresh()
     case 'open': return desktop ? queueOpen(await native('open_dialog')) : openFiles($('#openFile'),receive)
@@ -842,17 +886,6 @@ async function action(id,button) {
     case 'docmenu':
       selectedDoc = docs[button.dataset.i]
       return popup(button,[['docrename',selectedDoc.path?'文档位置 / 另存为':'重命名草稿','edit'],['clone','创建副本','copy'],null,['remove',selectedDoc.path?'移除最近记录':'移除草稿','trash']])
-    case 'more':return popup(button,[
-      ['saveAs','另存为…','save'],...(!desktop?[['download','下载 Markdown 副本','download']]:[]),
-      ['html','导出 HTML','source'],['print','打印 / 导出 PDF','print'],null,
-      ...(current.path?[['retryImages','重新加载本地图片','image']]:[]),
-      ...(current.path || current.handle?[['compare','检查外部修改','file']]:[]),
-      ...(!current.path ? [current.images ? ['detach','取消图片文件夹关联','folder'] : ['attach','关联图片文件夹…','folder']] : []),
-      ['foldAll','折叠全部标题','sidebar'],['unfoldAll','展开全部标题','down'],null,
-      ['find','查找与替换','search'],['workspaceSearch','全局搜索','search',mod+'+Alt+F'],
-      ['focus','专注模式','focus'],['keys','快捷键','keyboard'],
-      ['history','历史版本','clock'],['settings','设置','settings'],['licenses','开源许可','book']
-    ],'right')
     case 'licenses':return modal('开源许可','<pre>'+esc($('#notices').textContent)+'</pre>')
     case 'find':
       if (mode==='read') setMode(lastMode)
@@ -961,7 +994,7 @@ async function start() {
     toast('检测到另一窗口的修改，已保留冲突副本')
   },updateStatus)
   docs = store.docs
-  initUI(action)
+  initUI(action,group=>current && menuItems(group))
   workspace=createWorkspace({docs,modal,moved,locate,recordLocation,checkExternal:()=>external.poll(),
     busy:()=>closing,active:()=>current,activate,queueOpen,receive,fresh,error,toast,flush:doc=>store.flush(doc)})
   editor = createEditor($('#editor'),render,imageSrc,changed,position,refresh)

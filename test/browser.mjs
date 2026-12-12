@@ -11,6 +11,7 @@ import codeSmoke from './code-blocks-browser.mjs'
 import workspaceSearchSmoke from './workspace-search-browser.mjs'
 import assetSmoke from './asset-browser.mjs'
 import navigationSmoke from './navigation-browser.mjs'
+import menubarSmoke, {selectMenu} from './menubar-browser.mjs'
 
 const browser=await chromium.launch({channel:process.env.MOYE_BROWSER || undefined})
 const url=new URL('../墨页.html',import.meta.url).href
@@ -48,8 +49,7 @@ try {
   await press('Control+End')
   await page.keyboard.insertText('，第二版')
   assert.match(await page.locator('.cm-content').innerText(),/第二版/)
-  await act('more')
-  await act('history')
+  await selectMenu(page,'file','history')
   await page.locator('#preview').filter({hasText:'第一版'}).waitFor()
   await page.getByRole('button',{name:'恢复到编辑区'}).click()
   await page.waitForFunction(()=>document.querySelector('.cm-content').innerText.trim()==='第一版')
@@ -71,15 +71,15 @@ try {
   await page.locator('article .copy-code').click()
   await page.waitForFunction(()=>window.copied?.includes('bisect_left'))
   await page.locator('article .copy-code').filter({hasText:'已复制'}).waitFor()
-  await act('more')
   const downloaded=page.waitForEvent('download')
-  await act('html')
+  await selectMenu(page,'file','html')
   const html=await readFile(await (await downloaded).path(),'utf8')
   assert.match(html,/data:image\/svg\+xml/)
   assert.match(html,/data:font\/woff2/)
   assert.match(html,/class="hljs-keyword"/)
   assert.doesNotMatch(html,/<button\b|<script\b/)
   console.log('PASS code copy, math, diagram and offline HTML export')
+  await menubarSmoke(await watch())
   await markdownSmoke(await watch())
   await codeSmoke(await watch())
   await workspaceSearchSmoke(await watch())
@@ -96,7 +96,7 @@ try {
   console.log('PASS folder tree, duplicate names and restored tabs')
   const desktop=await watch(true)
   const close=()=>desktop.evaluate(()=>window.dispatchEvent(new Event('moye-close')))
-  await desktop.locator('[data-action="new"]').click()
+  await desktop.locator('.file-tools [data-action="new"]').click()
   await desktop.keyboard.insertText('仅本地草稿')
   await desktop.setViewportSize({width:640,height:540})
   await desktop.locator('.save-state[data-brief="草稿"]').waitFor()

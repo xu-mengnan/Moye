@@ -1,5 +1,6 @@
 import {icon} from './icons.js'
 import {escapeHtml as esc} from './markdown.js'
+import {initMenus,closeMenu} from './menu.js'
 export const $ = selector => document.querySelector(selector)
 export const $$ = selector => [...document.querySelectorAll(selector)]
 const mac = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -16,7 +17,7 @@ const toolset = [
   ['ul','无序列表'],['ol','有序列表'],['task','任务列表'],null,
   ['link','插入链接'],['image','插入图片'],['table','插入表格'],['block','代码块'],['rule','分隔线','minus']
 ]
-const dlg = $('#dialog'), menu = $('#menu')
+const dlg = $('#dialog')
 let hideTimer
 export function toast(text) {
   const el = $('#toast')
@@ -28,9 +29,9 @@ export function toast(text) {
 export function error(err) {
   if (err.name === 'AbortError') return
   console.warn(err)
-  toast(err.name === 'NotAllowedError' ? '未获得写入权限，可从更多菜单下载副本' : err.message || '操作失败')
+  toast(err.name === 'NotAllowedError' ? '未获得写入权限，可在「文件」中下载 Markdown 副本' : err.message || '操作失败')
 }
-export function initUI(action) {
+export function initUI(action,menuItems) {
   $('.brand img').src = $('link[rel=icon]').href
   $('#toolbar').innerHTML = toolset.map(t => {
     if (!t) return '<i class="divider"></i>'
@@ -45,22 +46,16 @@ export function initUI(action) {
     if (keys[b.dataset.action]) b.title += '  ' + shortcut(b.dataset.action)
   }
   const run = (id,btn) => Promise.resolve(action(id,btn)).catch(error)
-  document.addEventListener('mousedown',event => {
-    if (event.target.closest('#toolbar,#menu')) event.preventDefault()
-  })
-  document.addEventListener('pointerdown',event => {
-    if (!menu.hidden && !menu.contains(event.target) && !menu.trigger?.contains(event.target)) menu.hidden=true
-  })
+  const handleMenuKey = initMenus(menuItems,shortcut)
   document.addEventListener('click',event => {
     const button = event.target.closest('[data-action]')
     if (!button || button.disabled) return
-    const dismiss = !menu.hidden && button===menu.trigger
-    menu.hidden = true
-    if (!dismiss) run(button.dataset.action,button)
+    if ($('#menu').trigger!==button) closeMenu(true)
+    run(button.dataset.action,button)
   })
-  window.addEventListener('resize',() => menu.hidden = true)
   document.addEventListener('keydown',event => {
     if (event.isComposing || document.querySelector('dialog[open]')) return
+    if (handleMenuKey(event)) return
     if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
         ['ArrowLeft','ArrowRight'].includes(event.key) && !event.target.closest('input,textarea,select')) {
       const id=event.key==='ArrowLeft'?'back':'forward'
@@ -69,17 +64,10 @@ export function initUI(action) {
     }
     if (event.key==='Escape') {
       if (event.target.closest('.cm-editor')?.querySelector('.cm-tooltip-autocomplete')) return
-      if (!menu.hidden) menu.hidden=true
-      else if (document.activeElement === $('#filter')) run('filter')
+      if (document.activeElement === $('#filter')) run('filter')
       else if (event.target.closest('.cm-search')) return
       else if ($('#app').classList.contains('focused')) run('focus')
       else if (matchMedia('(max-width:900px)').matches && !$('#app').classList.contains('no-side')) run('sidebar')
-      return
-    }
-    if (!menu.hidden && ['ArrowDown','ArrowUp'].includes(event.key)) {
-      const list = $$('#menu button')
-      list[(list.indexOf(document.activeElement)+(event.key==='ArrowDown'?1:-1)+list.length)%list.length].focus()
-      event.preventDefault()
       return
     }
     if (!(mac?event.metaKey:event.ctrlKey) || event.altKey) return
@@ -96,26 +84,11 @@ export function initUI(action) {
     }
     if (event.target.closest('input,textarea') && !['save','saveAs','find','open','new','print'].includes(id)) return
     event.preventDefault()
-    menu.hidden=true
     run(id)
   },true)
 }
-export function popup(anchor,items,align='left') {
-  menu.innerHTML = items.map(item => {
-    if (!item) return '<hr>'
-    const [id,label,svg,k=shortcut(id)] = item
-    return '<button role="menuitem" data-action="'+id+'">'+(svg?icon(svg):'')+'<span>'+esc(label)+'</span>'+(k?'<kbd>'+esc(k)+'</kbd>':'')+'</button>'
-  }).join('')
-  menu.trigger = anchor
-  menu.hidden = false
-  const box = anchor.getBoundingClientRect()
-  const l = align==='left' ? box.left : box.right-menu.offsetWidth
-  const t = box.bottom + 6 + menu.offsetHeight > innerHeight ? box.top - 6 - menu.offsetHeight : box.bottom+6
-  menu.style.left = Math.max(8,Math.min(l,innerWidth-menu.offsetWidth-8))+'px'
-  menu.style.top = Math.max(8,t)+'px'
-  if (anchor.matches(':focus-visible')) menu.querySelector('button')?.focus()
-}
 export function modal(title,content,confirm='',danger=false) {
+  closeMenu(true)
   if (dlg.open) dlg.close()
   dlg.innerHTML = '<form><h2 id="dialog-title">'+esc(title)+'<button type="button" aria-label="关闭" class="icon-btn push" id="close">'+icon('close')+'</button></h2>'+
     content + (confirm ? '<footer><button class="secondary" type="button" id="cancel">取消</button><button type="submit" class="primary'+(danger?' danger':'')+'">'+esc(confirm)+'</button></footer>' : '') + '</form>'
@@ -139,7 +112,7 @@ export function modal(title,content,confirm='',danger=false) {
 export function keyHelp() {
   const names = {open:'打开文件',save:'保存文件',saveAs:'另存为',find:'查找与替换',bold:'加粗',italic:'斜体',link:'插入链接',code:'行内代码',source:'编辑 / 源码',read:'切换阅读',focus:'专注模式',sidebar:'显示 / 收起侧栏'}
   const lines = Object.entries(names).map(([id,label])=>[label,shortcut(id)])
-  lines.push(['Markdown 语法补全','行首 / 或 Ctrl+空格'],['打开文件夹',mod+'+Shift+O'],['关闭标签',mod+'+W'],['切换标签','Ctrl+Tab'],
+  lines.push(['打开顶部菜单','F10'],['Markdown 语法补全','行首 / 或 Ctrl+空格'],['打开文件夹',mod+'+Shift+O'],['关闭标签',mod+'+W'],['切换标签','Ctrl+Tab'],
     ['搜索文件夹正文',mod+'+Alt+F'],['打开本地链接',mod+'+单击'],['后退 / 前进','Alt+← / →'],
     ['折叠全部标题',mod+'+Alt+['],['展开全部标题',mod+'+Alt+]'])
   lines.splice(4,0,['正文 / 标题',mod+'+0 ~ 6'])
@@ -155,5 +128,5 @@ export function settingsForm(prefs,desktop) {
     '<label class="option">记录本地历史版本<input type="checkbox" name="history" '+(prefs.history?'checked':'')+'></label>'+
     '<label class="option">加载网络图片<input type="checkbox" name="remote" '+(prefs.remote?'checked':'')+'></label>'+
     '<small>开启后，预览会向图片所在的网站请求内容。本地草稿仅供恢复，请定期保存 .md 文件。</small>'+
-    '<small>墨页 0.5.0　·　离线 Markdown 编辑器</small>','应用')
+    '<small>墨页 0.6.0　·　离线 Markdown 编辑器</small>','应用')
 }

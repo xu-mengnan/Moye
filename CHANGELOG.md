@@ -1,5 +1,46 @@
 # 墨页更新记录
 
+## [v0.6.0](https://github.com/xu-mengnan/Moye/releases/tag/v0.6.0) · 2026-12-13
+
+常用操作从右上角的「…」移到了窗口顶部。现在可以从「文件」找回历史版本，从「视图」折叠长文，也可以按 **F10** 打开菜单，用方向键选择命令。
+
+[在线体验](https://xu-mengnan.github.io/Moye/editor/) · [使用指南](docs/usage.md) · [反馈](https://github.com/xu-mengnan/Moye/issues/new/choose)
+
+### 顶部菜单栏
+
+在桌面版和浏览器版中，点击菜单名打开下拉菜单，鼠标移到另一个菜单名上即可切换。用键盘时，按左右方向键切换菜单，上下方向键选择命令，Enter 执行，Esc 收起。部分系统或浏览器会占用功能键，此时可直接点击菜单。
+
+- **文件**。打开文件或文件夹、保存、另存为、查看历史版本、导出 HTML 或打印为 PDF。浏览器版还可以下载 Markdown 副本。选定文件夹后，收起的侧边栏会自动展开，显示文件树。
+- **编辑**。撤销、重做，给选中文字加粗或加斜体，也可以插入链接、图片、表格和代码块。阅读模式下编辑命令不可用。
+- **视图**。切换主题、侧边栏和专注模式，调整字号，折叠或展开全部标题。进入专注模式后菜单栏会隐藏，按 Esc 返回。
+- **搜索**。在当前文档查找与替换，或打开全局搜索查找多篇文稿。
+- **工具**。打开设置、检查外部修改或处理本地图片。可用命令取决于当前文档的位置和访问权限。
+- **帮助**。查看快捷键和开源许可。
+
+[查看菜单栏与编辑界面](https://github.com/xu-mengnan/Moye/blob/v0.6.0/docs/images/day.png) · [查看深色模式](https://github.com/xu-mengnan/Moye/blob/v0.6.0/docs/images/night.png)
+
+### 白底墨羽图标
+
+Windows、macOS 和浏览器版统一使用白底墨羽图标。Windows 资源管理器可能暂时显示缓存的旧图标，不影响文档打开和保存。
+
+### 升级与兼容性
+
+- 原有格式工具栏、「编辑 / 源码 / 阅读」按钮和快捷键继续保留。文件树和最近文档行尾的「…」仍用于操作对应的文件或目录。
+- 文档格式、草稿存储位置和默认设置未变，无需迁移。升级前请将重要草稿保存到文件，退出旧版后再替换程序。桌面版、离线 HTML 和在线版的本地数据各自独立。
+- 如需回退，保存修改并退出后换回 [v0.5.0](https://github.com/xu-mengnan/Moye/releases/tag/v0.5.0)。旧版仍从右上角的「…」打开更多操作。
+
+### 下载与安装
+
+| 平台 | 安装方式 |
+| --- | --- |
+| [Windows 10 / 11 x64](https://github.com/xu-mengnan/Moye/releases/download/v0.6.0/Moye-Windows-x64.zip) | 解压到固定目录，运行 `墨页.exe`。需要系统 WebView2。可选运行 `注册打开方式.cmd` 登记打开方式。 |
+| [macOS 13+](https://github.com/xu-mengnan/Moye/releases/download/v0.6.0/Moye-macOS-universal.zip) | Apple Silicon 与 Intel 通用版。解压后把 `墨页.app` 拖入「应用程序」。 |
+| [浏览器离线版](https://github.com/xu-mengnan/Moye/releases/download/v0.6.0/Moye-Offline.html) | 下载后用现代浏览器打开。保存受浏览器权限限制，必要时下载副本。 |
+
+Windows 版未做商业代码签名，macOS 版采用临时签名，未经 Apple 公证。请核对下载来源和 [SHA-256 校验值](https://github.com/xu-mengnan/Moye/releases/download/v0.6.0/SHA256SUMS.txt)。若系统限制运行，可使用浏览器版或[从源码构建](https://github.com/xu-mengnan/Moye/blob/v0.6.0/desktop/README.md)。
+
+[完整代码变更](https://github.com/xu-mengnan/Moye/compare/v0.5.0...v0.6.0) · [隐私说明](https://github.com/xu-mengnan/Moye/blob/v0.6.0/docs/privacy.md)
+
 ## [v0.5.0](https://github.com/xu-mengnan/Moye/releases/tag/v0.5.0) · 2026-12-12
 
 打开笔记文件夹，按 **Ctrl + Alt + F** 就能在还没打开的文稿里查找正文。沿着链接跳到另一篇笔记的具体章节，按 **Alt + ←** 回到刚才读到的地方。写代码时，围栏顶部可以切换语言或收起整段代码。

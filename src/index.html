@@ -11,6 +11,14 @@
 </head>
 <body>
 <div id="app">
+  <nav id="menubar" role="menubar" aria-label="主菜单">
+    <button data-menu="file">文件</button>
+    <button data-menu="edit">编辑</button>
+    <button data-menu="view">视图</button>
+    <button data-menu="search">搜索</button>
+    <button data-menu="tools">工具</button>
+    <button data-menu="help">帮助</button>
+  </nav>
   <div id="veil" data-action="sidebar"></div>
   <aside aria-label="侧边栏">
     <header class="brand">
@@ -63,7 +71,6 @@
       <div class="operations">
         <button class="icon-btn" data-action="find" data-icon="search" title="查找与替换"></button>
         <button data-action="save" data-icon="save" title="保存 Markdown 文件">保存</button>
-        <button class="icon-btn" data-action="more" data-icon="more" title="更多操作"></button>
       </div>
     </header>
     <div id="tools">

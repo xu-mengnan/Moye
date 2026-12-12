@@ -7,7 +7,7 @@
   --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
   --body:var(--sans);--size:16px;--width:792px;
   --shadow:0 10px 40px #16251f14,0 2px 7px #0e23190a;
-  --gutter:clamp(26px,5.3vw,88px);--top:60px;
+  --gutter:clamp(26px,5.3vw,88px);--top:60px;--menu-height:35px;
   font:14px/1.5 var(--sans);color:var(--ink);background:var(--paper);color-scheme:light
 }
 :root.dark{
@@ -34,10 +34,17 @@ input[type=checkbox]{accent-color:var(--accent)}
 button.primary:hover:not(:disabled){background:#1b6455;color:white}
 .secondary{border:1px solid var(--edge);background:var(--paper);color:var(--text);box-shadow:0 1px 2px #1e342905}
 button.secondary:hover:not(:disabled){background:var(--quiet)}
-#app{display:flex;height:100vh;height:100dvh}
+#app{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh}
+#menubar{grid-area:1/1/2/3;display:flex;align-items:center;gap:2px;padding:3px 10px;height:var(--menu-height);
+  color:var(--text);border-bottom:1px solid var(--line);user-select:none}
+#menubar button{height:100%;padding:0 12px;font-size:13.5px;border-radius:5px}
+#menubar button:is(:hover,[aria-expanded=true]),.popup[aria-labelledby] button:enabled:is(:hover,:focus-visible){
+  color:var(--accent);background:var(--tint)}
+#menubar button[aria-expanded=true]{font-weight:550}
+.focused #menubar{display:none}
 aside,main{display:flex;flex-direction:column;min-width:0;height:100%}
-aside{background:var(--rail);width:clamp(232px,18.2vw,286px);flex:none;border-right:1px solid var(--line);user-select:none}
-main{flex:auto;position:relative;background:var(--paper)}
+aside{grid-area:2/1;background:var(--rail);width:clamp(232px,18.2vw,286px);border-right:1px solid var(--line);user-select:none}
+main{grid-area:2/2;position:relative;isolation:isolate;background:var(--paper)}
 header,footer{display:flex;align-items:center;flex:none;user-select:none}
 header{height:var(--top)}
 .brand{padding:7px 17px 0 23px;gap:10px}
@@ -161,7 +168,10 @@ aside footer button{font-size:13px;color:var(--text)}
 #exit-focus{position:absolute;z-index:4;top:16px;right:20px;font-size:12px;opacity:.4;padding:0 10px}
 #exit-focus:hover{opacity:1}
 .popup,dialog{background:var(--paper);color:var(--ink);border-radius:12px;box-shadow:var(--shadow);border:1px solid var(--line);padding:6px}
-.popup{position:fixed;z-index:10;min-width:170px;max-height:calc(100vh - 16px);overflow:auto}
+.popup{position:fixed;z-index:10;min-width:170px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain}
+.popup[aria-labelledby]{min-width:min(218px,calc(100vw - 16px));border-radius:9px;max-height:calc(100dvh - var(--menu-height) - 8px)}
+.popup[aria-labelledby] button{height:33px}
+.popup[aria-labelledby] .ico{color:var(--muted)}
 .popup button{width:100%;display:flex;justify-content:flex-start;gap:10px;padding:0 12px;font-size:13.5px;height:35px}
 .popup .ico{width:16px;height:16px}
 .popup hr{border:none;border-bottom:1px solid var(--line);margin:6px}
@@ -205,15 +215,18 @@ dialog .danger{background:#b94339}
   #toolbar .divider{margin:0 3px}
 }
 @media(max-width:900px){
-  aside{position:fixed;z-index:7;width:255px;box-shadow:var(--shadow)}
-  #app:not(.no-side):not(.focused) #veil{display:block;position:fixed;inset:0;background:#1d323333;z-index:6}
+  aside{position:fixed;inset:var(--menu-height) auto 0 0;height:auto;z-index:7;width:255px;box-shadow:var(--shadow)}
+  #app:not(.no-side):not(.focused) #veil{display:block;position:fixed;inset:var(--menu-height) 0 0;background:#1d323333;z-index:6}
   #expand{display:inline-flex}
   #focus{display:none}
   .operations{gap:2px}
   #reader article,.cm-editor .cm-scroller .cm-content{padding-top:25px}
 }
 @media(max-width:680px){
-  :root{--gutter:20px;--top:53px}
+  :root{--gutter:20px;--top:53px;--menu-height:39px}
+  #menubar{padding-inline:5px;gap:0}
+  #menubar button{padding:0;width:min(16.666%,56px);font-size:13px}
+  .popup kbd{padding-left:4px}
   .topbar,#tools{padding:0 8px;gap:5px}
   .operations [data-action=find],#encoding,#app #time,#filename .ico{display:none}
   .modes button,.operations [data-action=save]{font-size:0;gap:0;width:30px;padding:0}
@@ -231,7 +244,7 @@ dialog .danger{background:#b94339}
 @media print{
   body{overflow:visible}
   #app,main,.canvas,#reader{display:block!important;height:auto;overflow:visible}
-  #app aside,#app .topbar,#tools,#editor,.status,#toast,#menu,#dialog,#app #exit-focus,#app #veil{display:none!important}
+  #menubar,#app aside,#app .topbar,#tools,#editor,.status,#toast,#menu,#dialog,#app #exit-focus,#app #veil{display:none!important}
   #reader article{max-width:none;padding:0;font-size:11pt}
 }
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
+import {selectMenu} from './menubar-browser.mjs'
 
 export default async function codeSmoke(page) {
   const act=id=>page.locator('[data-action="'+id+'"]:visible').first().click()
@@ -44,8 +45,7 @@ export default async function codeSmoke(page) {
   assert.equal(await article.locator('.code-tools').isVisible(),false)
   await page.emulateMedia({media:'screen'})
   const download=page.waitForEvent('download')
-  await act('more')
-  await act('html')
+  await selectMenu(page,'file','html')
   const html=await readFile(await (await download).path(),'utf8')
   assert.match(html,/续行/)
   assert.doesNotMatch(html.split('<body>')[1],/code-tools|code-fold|data-code-line|<button/)

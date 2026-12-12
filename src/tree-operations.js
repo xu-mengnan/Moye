@@ -1,5 +1,6 @@
 import {icon} from './icons.js'
 import {escapeHtml as esc} from './markdown.js'
+import {popup} from './menu.js'
 
 export const documentName = /\.(md|markdown|mkd|mdown|mdx|txt)$/i
 export const join = (parent,name) => parent ? parent+'/'+name : name
@@ -37,40 +38,14 @@ export async function createInBrowser(folder,name,directory) {
   }
 }
 
-// Use the editor's existing popover so Escape, arrow keys and outside clicks
-// follow the rest of the UI. Buttons have their own handlers, not data-action.
 export function showOperations(anchor,item,action,point) {
-  const menu=document.querySelector('#menu')
-  if (!point && !menu.hidden && menu.trigger===anchor) {menu.hidden=true;return}
-  menu.replaceChildren()
-  menu.trigger=anchor
-  function option(label,image,op) {
-    const button=document.createElement('button')
-    button.type='button'
-    button.setAttribute('role','menuitem')
-    button.innerHTML=icon(image)+'<span>'+label+'</span>'
-    button.onclick=()=>{
-      menu.hidden=true
-      action(op)
-    }
-    menu.append(button)
-  }
+  const items=[]
   if (!item.relative || item.directory) {
-    option('新建文件','file','new')
-    option('新建文件夹','folder','mkdir')
-    if (item.relative) menu.append(document.createElement('hr'))
+    items.push(['new','新建文件','file'],['mkdir','新建文件夹','folder'])
+    if (item.relative) items.push(null)
   }
-  if (item.relative) {
-    option('重命名','edit','rename')
-    option('移动到…','folder','move')
-  }
-  menu.hidden=false
-  const box=anchor.getBoundingClientRect()
-  const x=point?.clientX || box.left
-  const y=point?.clientY || box.bottom+5
-  menu.style.left=Math.max(6,Math.min(x,innerWidth-menu.offsetWidth-6))+'px'
-  menu.style.top=Math.max(6,Math.min(y,innerHeight-menu.offsetHeight-6))+'px'
-  if (!point && anchor.matches(':focus-visible')) menu.querySelector('button')?.focus()
+  if (item.relative) items.push(['rename','重命名','edit'],['move','移动到…','folder'])
+  popup(anchor,items,{point,select:action})
 }
 
 const note=directory=>directory
