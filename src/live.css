@@ -1,0 +1,122 @@
+/* Avoid a full extra line of leading between Markdown paragraphs. */
+.moye-live .cm-line:has(> br:only-child):not(.live-fenced, .live-quote) {
+  line-height: 1.02;
+  min-height: 1em;
+}
+
+.moye-live .cm-line.live-title {
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -.02em;
+  padding-top: .42em;
+}
+.moye-live .cm-line.live-title:first-child { padding-top: 0 }
+.moye-live .live-h1 { font-size: 2.15em }
+.moye-live .live-h2 { font-size: 1.43em }
+.moye-live .live-h3 { font-size: 1.2em }
+.moye-live .live-h4 { font-size: 1.08em }
+.moye-live .live-h5 { font-size: 1em }
+.moye-live .live-h6 { font-size: .94em; color: var(--muted) }
+.moye-live .live-md { color: var(--muted); font-weight: 400 }
+.moye-live .live-setext { font: .78em/1.2 var(--mono) }
+.moye-live .live-strong { font-weight: 700 }
+.moye-live .live-em { font-style: italic }
+.moye-live .live-strike, .moye-live .live-done { color: var(--muted); text-decoration: line-through }
+.moye-live .live-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: .24em;
+  text-decoration-color: color-mix(in srgb, var(--accent), transparent 52%);
+}
+.moye-live .live-link:hover { text-decoration-color: currentColor }
+.moye-live .live-code, .moye-live .live-data {
+  font: .9em/1.5 var(--mono);
+  color: var(--accent);
+  background: var(--quiet);
+  padding: .12em .34em;
+  border-radius: 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.moye-live .live-data { font-size: .8em; background: var(--tint) }
+.moye-live .cm-line.live-quote {
+  background: var(--tint);
+  border-left: 3px solid var(--accent);
+  padding-inline: 1em;
+}
+.moye-live .live-quote.live-first { border-top-right-radius: 6px; padding-top: .5em }
+.moye-live .live-quote.live-last { border-bottom-right-radius: 6px; padding-bottom: .5em }
+.moye-live .live-bullet {
+  display: inline-block;
+  width: 1em;
+  color: var(--accent);
+  text-align: center;
+  font-family: Arial, sans-serif;
+  font-weight: 700;
+}
+.moye-live .live-number { color: var(--accent); font-variant-numeric: tabular-nums }
+.moye-live .live-check {
+  margin: 0 .24em 0 .06em;
+  width: 1em;
+  height: 1em;
+  vertical-align: -.12em;
+  font-size: inherit;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.moye-live .live-rule {
+  display: inline-block;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.moye-live .cm-line:is(.live-fenced, .live-table-source) {
+  background: var(--quiet);
+  padding-inline: 1.05em;
+  font: .91em/1.65 var(--mono);
+}
+.moye-live :is(.live-fenced, .live-table-source).live-first {
+  border-radius: 8px 8px 0 0;
+  padding-top: .66em;
+}
+.moye-live :is(.live-fenced, .live-table-source).live-last {
+  border-radius: 0 0 8px 8px;
+  padding-bottom: .66em;
+}
+.moye-live .live-fenced.live-first.live-last { border-radius: 8px }
+.moye-live .live-fenced.live-fence-edge {
+  line-height: 1.2;
+  min-height: 0;
+}
+.moye-live .live-fence-edge:not(:has(.live-language, .live-md)) { line-height: .36 }
+.moye-live .live-language { color: var(--muted); font-size: .83em }
+.moye-live .prose.live-table {
+  white-space: normal;
+  cursor: text;
+  overflow-x: auto;
+}
+.moye-live .live-table table { margin: 0 }
+.moye-live .live-picture {
+  cursor: text;
+  text-align: center;
+  line-height: 1;
+}
+.moye-live .live-picture.live-missing {
+  padding: 1em;
+  background: var(--quiet);
+  color: var(--muted);
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  font-size: .88em;
+  line-height: 1.5;
+}
+.moye-live .live-image {
+  display: block;
+  margin-inline: auto;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.moye-live .live-image.is-cover { width: 100% }

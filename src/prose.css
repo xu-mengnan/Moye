@@ -1,0 +1,41 @@
+/* Shared typography for reading, HTML export and the printed page. */
+.prose{overflow-wrap:anywhere}
+.prose>:first-child{margin-top:0}
+.prose h1,.prose h2,.prose h3,.prose h4,.prose h5,.prose h6{line-height:1.4;font-weight:700;letter-spacing:-.02em;break-after:avoid;margin:1.3em 0 .6em;scroll-margin-top:32px}
+.prose h1{font-size:2.15em}
+.prose h2{font-size:1.43em}
+.prose h3{font-size:1.2em}
+.prose h4{font-size:1.08em}
+.prose h5{font-size:1em}
+.prose h6{font-size:.94em;color:var(--muted)}
+.prose p,.prose pre,.prose table,.prose blockquote,.prose ol,.prose ul{margin:1em 0}
+.prose :is(ul,ol) :is(ul,ol){margin:0}
+.prose ol,.prose ul{padding-left:1.6em}
+.prose li::marker{color:var(--accent)}
+.prose .task{list-style:none;margin-left:-1.52em}
+.prose .task input{accent-color:var(--accent);opacity:1;width:1em;height:1em;font:inherit;margin:0 .5em 0 0;vertical-align:-.13em}
+.prose del,.prose .done{color:var(--muted);text-decoration:line-through}
+.prose a{color:var(--accent);text-underline-offset:4px}
+.prose hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+.prose blockquote{border-left:3px solid var(--accent);background:var(--wash);padding:.5em 1em;border-radius:0 6px 6px 0}
+.prose blockquote>:first-child{margin-top:0}
+.prose blockquote>:last-child{margin-bottom:0}
+.prose code{font:.91em/1.65 var(--mono);padding:.13em .34em;color:var(--accent);background:var(--quiet);border-radius:4px}
+.prose pre{padding:1em 1.2em;border-radius:8px;white-space:pre-wrap;background:var(--quiet);line-height:1.55}
+.prose pre code{padding:0;color:inherit}
+.prose :not(pre)>code{overflow-wrap:anywhere}
+.prose table{width:100%;border-spacing:0;border:1px solid var(--line);border-radius:8px;font-size:.94em;overflow:hidden}
+.prose th,.prose td{padding:.48em 1em;text-align:left;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.prose tr>*:last-child{border-right:none}
+.prose tbody tr:last-child td{border-bottom:none}
+.prose th{background:var(--quiet);font-weight:600}
+.prose img{max-width:100%;height:auto;border-radius:8px;vertical-align:middle;break-inside:avoid}
+.prose p>img:only-child{display:block;margin:auto}
+.prose .cover{width:100%}
+.prose .missing{display:block;padding:1em;background:var(--quiet);border:1px dashed var(--line);border-radius:8px;color:var(--muted);text-align:center}
+@media print{
+  :root,:root.dark{--ink:#222;--muted:#596763;--accent:#216f60;--quiet:#f3f5f4;--wash:#f5f9f8;--line:#e4e6e5;--paper:white;color-scheme:light}
+  .prose{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .prose tr,.prose blockquote{break-inside:avoid}
+  @page{margin:18mm}
+}

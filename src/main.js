@@ -1,0 +1,607 @@
+import { $, $$, initUI, toast, error, popup, modal, keyHelp, settingsForm, mod } from './ui.js'
+import { icon } from './icons.js'
+import { createEditor } from './editor.js'
+import { draft, library, preferences, remember } from './library.js'
+import { markdownTools, fileName, coverURI, escapeHtml as esc, imageData, webImage } from './markdown.js'
+import { openFiles, importFile, saveFile, exportPage, photoData, mountain, portable } from './files.js'
+import { desktop, native, parseNative, pathKey, pendingEdits, documentImages, recentDocuments, writeNative } from './native.js'
+import { localImages } from './local-images.js'
+
+const app = $('#app'), reader = $('#reader'), article = $('#reader article')
+const narrow = matchMedia('(max-width:900px)')
+const prefs = {font:'sans',width:'792',zoom:100,remote:false,dark:false, ...preferences('settings',{})}
+function imageSrc(url) {
+  if (url === coverURI) return mountain
+  if (imageData.test(url)) return url
+  if (/^https?:/i.test(url)) return prefs.remote ? webImage(url) : ''
+  return current?.images?.resolve(url) || ''
+}
+const {render,analyze} = markdownTools(imageSrc)
+let store, docs, current, editor, mode = 'live', lastMode = 'live'
+let headings=[], analysisTimer, selectedDoc, rendering = 0
+let closing=false, ready=false, opening=Promise.resolve(), lastCaption=''
+
+function appearance() {
+  const root = document.documentElement
+  root.classList.toggle('dark',prefs.dark)
+  root.style.setProperty('--size',16*prefs.zoom/100+'px')
+  root.style.setProperty('--width',prefs.width+'px')
+  root.style.setProperty('--body',prefs.font==='serif' ? 'var(--serif)' : 'var(--sans)')
+  $('#zoom').textContent = prefs.zoom+'%'
+  const theme = $('[data-action=theme]')
+  theme.innerHTML = icon(prefs.dark?'sun':'moon')
+  theme.title = prefs.dark ? '切换浅色模式' : '切换深色模式'
+  theme.setAttribute('aria-label',theme.title)
+  remember('settings',prefs)
+  editor?.view.requestMeasure()
+}
+
+function updateStatus() {
+  if (!current || !store) return
+  const state = store.state(current)
+  const failed = state === 'error'
+  const el = $('.save-state')
+  const onDisk = (current.path || current.handle) && current.disk===current.text
+  const note = failed ? '草稿保存失败' : onDisk ? '已保存到文件' : state==='saving' ? '暂存中…' : current.path ? '修改未写入文件' : '草稿已保存'
+  el.innerHTML = icon(failed?'close':state==='saving'?'clock':'ok') + note
+  el.title = failed ? '请立即保存到文件' : onDisk ? (current.path || '当前内容已写入磁盘') : '本地草稿仅供恢复，点击保存写入文件'
+  el.classList.toggle('warn',failed || pendingEdits(current))
+  if (failed) toast('无法保存本地草稿，请立即保存到文件')
+  const title = ((current.path || current.handle) && !onDisk ? '● ' : '') + current.name + ' · 墨页'
+  if (lastCaption!==title) {
+    document.title=lastCaption=title
+    if (desktop) native('caption',{title}).catch(error)
+  }
+  if (desktop) $('#doclist .active')?.classList.toggle('modified',pendingEdits(current))
+}
+
+function list() {
+  const q = $('#filter').value.trim().toLowerCase()
+  $('#doclist').innerHTML = docs.map((d,i) => {
+    if (q && !(d.path || d.name).toLowerCase().includes(q)) return ''
+    const name = esc(d.name)
+    const dir = d.path ? '<small>'+esc(d.path.split(/[\\/]/).slice(0,-1).filter(Boolean).slice(-2).reverse().join('  ·  '))+'</small>' : ''
+    return '<div class="row'+(d===current?' active':'')+(d.path?' local':'')+(pendingEdits(d)?' modified':'')+'"><button data-action="switch" data-i="'+i+'" title="'+esc(d.path||d.name)+'">'+
+      icon('file')+'<span>'+name+dir+'</span></button><button data-i="'+i+'" class="icon-btn" title="文档选项" aria-label="'+name+' 的选项" data-action="docmenu">'+icon('more')+'</button></div>'
+  }).join('') || '<p class="empty">没有匹配的文档</p>'
+  $('#filename').innerHTML = '<span>'+esc(current.name)+'</span>'+icon('down')
+  $('#filename').title=current.path || '重命名草稿'
+  updateStatus()
+}
+
+function position() {
+  if (!editor) return
+  const {line,col,length,heading,undo,redo} = editor.info()
+  $('#position').textContent = length ? '已选 '+length+' 个字符' : '行 '+line+'，列 '+col
+  $('#heading span').textContent = heading ? '标题 '+heading : '正文'
+  $('[data-action=undo]').disabled = !undo
+  $('[data-action=redo]').disabled = !redo
+  if (mode!=='read') highlight(line)
+}
+function highlight(line) {
+  let i = 0
+  while (i+1 < headings.length && headings[i+1].line <= line) i++
+  const nav = $('#outline')
+  if (nav.children[i]?.classList.contains('selected')) return
+  nav.querySelector('.selected')?.classList.remove('selected')
+  if (headings.length) nav.children[i]?.classList.add('selected')
+}
+
+function refresh() {
+  clearTimeout(analysisTimer)
+  const info = analyze(current.text)
+  $('#count').textContent = info.count.toLocaleString('zh-CN')+' 字'
+  $('#time').innerHTML = icon('clock')+'约 '+Math.ceil(info.count/400)+' 分钟阅读'
+  if (JSON.stringify(headings)!==JSON.stringify(info.headings) || !$('#outline').childElementCount) {
+    headings = info.headings
+    const min = headings.reduce((a,h)=>Math.min(a,h.level),6)
+    $('#outline').innerHTML = headings.map(h => '<button data-action="jump" data-line="'+h.line+'" style="--level:'+(h.level-min)+'" title="'+esc(h.title)+'"><span>'+esc(h.title)+'</span></button>').join('') ||
+      '<p class="empty">添加标题后会显示在这里</p>'
+  }
+  position()
+}
+function changed(text) {
+  current.text = text
+  store.schedule(current)
+  clearTimeout(analysisTimer)
+  analysisTimer = setTimeout(refresh,text.length > 150000 ? 430 : 130)
+}
+
+function setMode(next, changedDoc=false) {
+  if (!changedDoc && next===mode) return
+  const old = mode, scroller = editor.view.scrollDOM
+  const prev = old==='read' ? reader : scroller
+  const ratio = prev.scrollTop/Math.max(1,prev.scrollHeight-prev.clientHeight)
+  mode = next
+  if (next!=='read') lastMode = next
+  app.dataset.mode = mode
+  for (const b of $$('.modes button')) b.setAttribute('aria-pressed',b.dataset.action===mode)
+  $('#editor').hidden = mode==='read'
+  reader.hidden = mode!=='read'
+  if (mode==='read') {
+    editor.view.contentDOM.blur()
+    article.innerHTML = render(current.text)
+  } else {
+    article.replaceChildren()
+    if (!changedDoc) editor.setStyle(next)
+    editor.view.requestMeasure()
+  }
+  const token = ++rendering
+  if (!changedDoc || mode==='read') {
+    const el = mode==='read' ? reader : scroller
+    const restore = () => {
+      if (token !== rendering) return
+      el.scrollTop = changedDoc ? current.readTop || 0 : ratio*(el.scrollHeight-el.clientHeight)
+    }
+    restore()
+    requestAnimationFrame(restore)
+  }
+  refresh()
+}
+function redrawImages() {
+  if (mode==='read') article.innerHTML = render(current.text)
+  else if (mode==='live') {
+    const scroll = editor.view.scrollDOM.scrollTop
+    editor.setStyle('source')
+    editor.setStyle(mode)
+    editor.view.scrollDOM.scrollTop = scroll
+  }
+}
+function show(doc, focus=false) {
+  if (doc!==current) {
+    if (current) {
+      current.readTop = reader.scrollTop
+      editor.saveView(current)
+      store.flushAll()
+    }
+    current = doc
+    remember('active',current.id)
+    editor.load(doc,mode)
+    setMode(mode,true)
+  }
+  list()
+  $('#doclist .active')?.scrollIntoView({block:'nearest'})
+  if (narrow.matches) app.classList.add('no-side')
+  if (focus) editor.view.focus()
+}
+function create(doc,focus=false) {
+  docs.unshift(doc)
+  $('#filter').value = ''
+  $('#filter').hidden = true
+  toggleSection('files',true)
+  if (focus && mode==='read') setMode(lastMode)
+  show(doc,focus)
+  store.schedule(doc)
+}
+
+function attach(doc) {
+  doc.images?.dispose()
+  doc.images=documentImages(doc.path || doc.imageBase,()=>{
+    if (current===doc) redrawImages()
+  })
+}
+function detach(doc) {
+  doc.imageBase=doc.path
+  doc.path=doc.version=doc.disk=doc.handle=null
+  doc.name=doc.name.replace(/(\.[^.]+)$/,'（恢复副本）$1')
+  store.schedule(doc)
+}
+async function activate(doc) {
+  if (!doc) return false
+  if (!doc.path) {
+    if (doc.imageBase && !doc.images) attach(doc)
+    show(doc)
+    return true
+  }
+  return loadNative(doc.path)
+}
+async function loadNative(path) {
+  const match=p=>docs.find(d=>d.path && pathKey(d.path)===pathKey(p))
+  let doc=match(path)
+  if (doc?.loaded && (pendingEdits(doc) || doc.writing)) {
+    show(doc)
+    return true
+  }
+  try {
+    const data=parseNative(await native('read_doc',{path}))
+    doc=match(data.path) || doc
+    if (doc && pendingEdits(doc)) {
+      if (doc.loaded) {show(doc);return true}
+      if (doc.version===data.version) data.text=doc.text
+      else if (doc.text!==data.text) {
+        detach(doc)
+        doc=null
+        toast('原文件已更改，未保存的内容已保留为恢复副本')
+      }
+    }
+    if (doc?.loaded && doc.version===data.version) {
+      show(doc)
+      return true
+    }
+    if (doc===current && doc) current=null
+    doc ||= draft(data.name)
+    Object.assign(doc,data,{state:null,top:0,readTop:0})
+    attach(doc)
+    if (docs.includes(doc)) docs.splice(docs.indexOf(doc),1)
+    create(doc)
+    return true
+  } catch (err) {
+    if (doc && pendingEdits(doc)) {
+      detach(doc)
+      show(doc)
+      toast('原文件不可用，修改已保留为恢复副本')
+    } else {
+      if (!current) {
+        const first=docs.find(d=>!d.path)
+        if (first) show(first)
+        else fresh()
+      }
+      toast(path+' · '+err.message)
+    }
+    return false
+  }
+}
+function queueOpen(paths) {
+  opening=opening.then(async()=>{
+    for (const path of paths) await loadNative(path)
+  }).catch(error)
+  return opening
+}
+
+async function requestClose() {
+  if (closing || !ready) return
+  if ($('#dialog').open) {$('#dialog').close();return}
+  if (docs.some(d=>d.writing)) return toast('正在保存，请稍候再退出')
+  closing=true
+  try {
+    const dirty=docs.filter(pendingEdits)
+    if (dirty.length) {
+      const choice=await modal('退出前保存修改？',
+        '<p>'+dirty.map(d=>esc(d.name)).join('、')+'</p><p>可以写回原文件，或保留本地草稿，下次打开时继续编辑。</p>'+
+        '<button class="secondary" value="keep" type="submit">仅保留本地草稿</button>','保存并退出')
+      if (!choice) return
+      if (choice.choice!=='keep') {
+        for (const d of dirty) {
+          if (!d.loaded && !await activate(d)) return
+          if (pendingEdits(d) && !await save(false,d)) return
+        }
+        if (docs.some(pendingEdits)) return toast('仍有未保存的修改')
+      }
+    }
+    await store.flushAll()
+    if (store.atRisk()) {
+      if (!await modal('仍有草稿未写入','<p>退出可能丢失尚未保存的内容。</p>','仍然退出',true)) return
+    }
+    await native('quit')
+  } finally { closing=false }
+}
+
+if (desktop) {
+  window.addEventListener('moye-photos',async()=>{
+    const doc=current
+    for (;;) {
+      let next
+      try {next=await native('dropped_photo')} catch (err) {error(err);return}
+      if (!next || !doc || current!==doc || $('#dialog').open) return
+      const [name,data]=next
+      if (mode==='read') setMode(lastMode)
+      editor.block('!['+name.replace(/\.[^.]+$/,'').replace(/[\[\]\\\r\n]/g,'')+']('+data+')')
+    }
+  })
+  window.addEventListener('moye-open',()=>{
+    if (ready) native('drain_paths').then(queueOpen).catch(error)
+  })
+  window.addEventListener('moye-close',()=>requestClose().catch(error))
+  window.open=url=>{native('open_link',{url:String(url)}).catch(error);return null}
+  document.addEventListener('click',event=>{
+    const a=event.target.closest('a[target="_blank"]')
+    if (a) {event.preventDefault();window.open(a.href)}
+  })
+}
+function fresh() {
+  let n = 1
+  while (docs.some(d => d.name === '未命名 '+n+'.md')) n++
+  create(draft('未命名 '+n+'.md'),true)
+}
+function toggleSection(id,force) {
+  const group = $('#'+id)
+  const open = force ?? group.classList.contains('collapsed')
+  group.classList.toggle('collapsed',!open)
+  group.querySelector('button').setAttribute('aria-expanded',open)
+}
+
+function jump(line) {
+  rendering++
+  if (mode==='read') {
+    const h = headings.find(h=>h.line===line)
+    if (line===1) reader.scrollTop=0
+    else if (h) document.getElementById('section-'+h.id)?.scrollIntoView({block:'start'})
+  } else editor.jump(line)
+  highlight(line)
+  if (narrow.matches) app.classList.add('no-side')
+}
+
+async function rename(doc) {
+  if (doc.path) {
+    const result=await modal('文档位置','<p>'+esc(doc.path)+'</p><small>另存后会切换到新文件，原文件保留。</small>','另存为…')
+    if (result && await activate(doc)) return save(true,current)
+    return
+  }
+  const result = await modal('重命名草稿','<label>文档名称<input autofocus name="name" required maxlength="180" value="'+
+    esc(doc.name.replace(/\.md$/i,''))+'"></label>'+(doc.handle?'<small>重命名只影响草稿。下次保存时会选择新位置，原文件保留。</small>':''),'确定')
+  if (!result?.name.trim()) return
+  const name = fileName(result.name)
+  if (doc.name!==name) {
+    doc.name = name
+    doc.handle = null
+    store.schedule(doc)
+    list()
+  }
+}
+async function removeDoc(doc) {
+  const verb=doc.path?'移除最近记录':'移除草稿'
+  if (!await modal(verb,'<p>确定移除「'+esc(doc.name)+'」吗？尚未保存到文件的修改会丢失。磁盘上的文件会保留。</p>',verb,true)) return
+  if (!await store.flush(doc,true)) return toast('移除失败，请确认草稿未在其他窗口中修改')
+  if (doc.path) await native('forget',{path:doc.path})
+  doc.images?.dispose()
+  docs.splice(docs.indexOf(doc),1)
+  if (doc===current) {
+    current = null
+    if (docs.length) await activate(docs[0])
+    else fresh()
+  } else list()
+}
+
+async function receive(file,handle) {
+  const doc = await importFile(file,handle)
+  for (const other of docs) {
+    if (handle && other.handle && await handle.isSameEntry(other.handle)) {
+      if (other.text !== doc.text && other.text !== other.disk) {
+        show(other)
+        toast('已切换到当前草稿。请先保存修改，再重新打开文件')
+        return
+      }
+      if (other.text===doc.text) { show(other);return }
+      other.handle = null
+    }
+    if (!other.handle && other.name===doc.name && other.text===doc.text) {
+      Object.assign(other,{handle,stamp:doc.stamp,bytes:doc.bytes,disk:doc.disk,eol:doc.eol,bom:doc.bom})
+      show(other)
+      return
+    }
+  }
+  create(doc)
+  if (!handle) toast('已导入草稿，保存时将选择位置或下载副本')
+}
+async function save(as,doc=current) {
+  if (doc.writing) return
+  doc.writing = true
+  try {
+    const conflict = () => modal('原文件已更新或移走','<p>「'+esc(doc.name)+'」在打开后发生了变化。请另存到新位置，保留两份内容。</p>','另存为')
+    if (desktop) {
+      const result=await writeNative(doc,as,portable,conflict)
+      if (!result) return false
+      const old=doc.path
+      const same=docs.find(d=>d!==doc && pathKey(d.path)===pathKey(result.path))
+      if (same) {
+        if (pendingEdits(same)) detach(same)
+        else {
+          same.images?.dispose()
+          await store.flush(same,true)
+          docs.splice(docs.indexOf(same),1)
+        }
+      }
+      Object.assign(doc,result,{imageBase:null})
+      if (old!==result.path) {
+        attach(doc)
+        if (old && !docs.some(d=>d.path===old)) docs.push({...draft(old.split(/[\\/]/).pop()),path:old})
+        if (current===doc) redrawImages()
+      }
+      store.schedule(doc)
+      list()
+      toast('已保存到 '+result.path)
+      return true
+    }
+    const result = await saveFile(doc,as,conflict)
+    if (result) {
+      store.schedule(doc)
+      list()
+      toast(result)
+    }
+  } finally {doc.writing=false}
+}
+async function photo(file) {
+  if (!file) return
+  if (mode==='read') setMode(lastMode)
+  const doc = current
+  const md = await photoData(file)
+  if (doc===current && mode!=='read') editor.block(md)
+}
+async function insertLink() {
+  const selection = editor.selected()
+  const url = webImage(selection)
+  const data = await modal('插入链接','<label>链接文字<input name="label" value="'+esc(url?'':selection)+'" placeholder="留空则使用网址"></label>'+
+    '<label>网址或文内锚点<input autofocus name="url" required value="'+esc(url)+'" placeholder="https://"></label>','插入')
+  if (!data?.url.trim()) return
+  let dest = data.url.trim()
+  if (!/^(?:https?:\/\/|mailto:|#)/i.test(dest)) dest = 'https://'+dest
+  if (!webImage(dest) && !/^(mailto:|#)/i.test(dest)) return toast('链接格式有误')
+  const label = (data.label || dest).replace(/[\[\]\\]/g,'\\$&')
+  editor.replace('['+label+']('+dest.replace(/[\s()<>]/g,encode)+')')
+  function encode(c) {return '%'+c.charCodeAt(0).toString(16)}
+}
+
+async function action(id,button) {
+  if (['live','source','read'].includes(id)) {
+    setMode(!button && mode===id ? id==='read'?lastMode:'live' : id)
+    return
+  }
+  switch (id) {
+    case 'new': return fresh()
+    case 'open': return desktop ? queueOpen(await native('open_dialog')) : openFiles($('#openFile'),receive)
+    case 'save': case 'saveAs': return save(id==='saveAs')
+    case 'download': {
+      const copy = {...current, handle:null}
+      return saveFile(copy,true,null,true).then(toast)
+    }
+    case 'html': if (await exportPage(current,render)) toast(desktop?'已导出 HTML 文件':'已请求下载 HTML 文件');return
+    case 'attach': $('#directory').click();return
+    case 'detach':
+      current.images?.dispose()
+      current.images = null
+      redrawImages()
+      return toast('已取消文件夹关联，图片文件未修改')
+    case 'print': window.print();return
+    case 'switch': return activate(docs[button.dataset.i])
+    case 'rename': return rename(current)
+    case 'docrename': return rename(selectedDoc)
+    case 'clone':
+      if (selectedDoc.path && !await activate(selectedDoc)) return
+      return create(draft(selectedDoc.name.replace(/(\.[^.]+)$/,' 副本$1'),selectedDoc.path?current.text:selectedDoc.text))
+    case 'remove': return removeDoc(selectedDoc)
+    case 'sidebar': app.classList.toggle('no-side');return
+    case 'focus': app.classList.toggle('focused');return
+    case 'theme': prefs.dark=!prefs.dark;return appearance()
+    case 'files': case 'toc': return toggleSection(id)
+    case 'jump': return jump(+button.dataset.line)
+    case 'top': return jump(1)
+    case 'filter': {
+      toggleSection('files',true)
+      const filter = $('#filter')
+      filter.hidden = !filter.hidden
+      filter.value = ''
+      list()
+      if (!filter.hidden) filter.focus()
+      return
+    }
+    case 'keys':return keyHelp()
+    case 'settings': {
+      const values = await settingsForm(prefs)
+      if (!values) return
+      Object.assign(prefs,values,{remote:!!values.remote})
+      appearance()
+      redrawImages()
+      return
+    }
+    case 'reset':case 'larger':case 'smaller':
+      prefs.zoom = id==='reset'?100:Math.min(170,Math.max(70,prefs.zoom+(id==='larger'?10:-10)))
+      return appearance()
+    case 'docmenu':
+      selectedDoc = docs[button.dataset.i]
+      return popup(button,[['docrename',selectedDoc.path?'文档位置 / 另存为':'重命名草稿','edit'],['clone','创建副本','copy'],null,['remove',selectedDoc.path?'移除最近记录':'移除草稿','trash']])
+    case 'more':return popup(button,[
+      ['saveAs','另存为…','save'],...(!desktop?[['download','下载 Markdown 副本','download']]:[]),
+      ['html','导出 HTML','source'],['print','打印 / 导出 PDF','print'],null,
+      ...(!current.path ? [current.images ? ['detach','取消图片文件夹关联','folder'] : ['attach','关联图片文件夹…','folder']] : []),
+      ['find','查找与替换','search'],['focus','专注模式','focus'],['keys','快捷键','keyboard'],
+      ['settings','设置','settings'],['licenses','开源许可','book']
+    ],'right')
+    case 'licenses':return modal('开源许可','<pre>'+esc($('#notices').textContent)+'</pre>')
+    case 'find':
+      if (mode==='read') setMode(lastMode)
+      return editor.find()
+  }
+  if (mode==='read') return toast('切回编辑模式即可修改')
+  if (id==='heading') return popup(button,Array.from({length:7},(_,i)=>['h'+i,i?'标题 '+i:'正文','',mod+'+'+i]))
+  if (id==='image') return $('#photo').click()
+  if (id==='link') return insertLink()
+  editor.format(id)
+}
+function listen() {
+  $('#filter').oninput = list
+  $('#openFile').onchange = async e => {
+    const files = Array.from(e.target.files)
+    e.target.value=''
+    for (const f of files) await receive(f).catch(error)
+  }
+  $('#photo').onchange = e => {photo(e.target.files[0]).catch(error);e.target.value=''}
+  $('#directory').onchange = e => {
+    const images = localImages(Array.from(e.target.files))
+    e.target.value = ''
+    if (!images.count) return toast('所选文件夹中未找到支持的图片')
+    current.images?.dispose()
+    current.images = images
+    redrawImages()
+    toast('已关联图片文件夹，仅对本次打开的文档生效')
+  }
+  editor.view.contentDOM.addEventListener('paste',e => {
+    const file = e.clipboardData.files[0]
+    if (file?.type.startsWith('image/')) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      photo(file).catch(error)
+    }
+  },true)
+  window.addEventListener('dragover',e => {
+    if (!e.dataTransfer.types.includes('Files')) return
+    e.preventDefault()
+    document.body.classList.add('drag')
+  })
+  window.addEventListener('dragleave',e => {if (!e.relatedTarget) document.body.classList.remove('drag')})
+  window.addEventListener('drop', async e => {
+    document.body.classList.remove('drag')
+    if (!e.dataTransfer.files.length) return
+    e.preventDefault()
+    e.stopPropagation()
+    if ($('#dialog').open) return
+    const files = [...e.dataTransfer.files]
+    const handles = [...e.dataTransfer.items].map(item => item.getAsFileSystemHandle?.().catch(()=>null))
+    for (const [i,file] of files.entries()) {
+      if (file.type.startsWith('image/')) await photo(file).catch(error)
+      else await receive(file,await handles[i]).catch(error)
+    }
+  },true)
+  narrow.onchange = () => app.classList.toggle('no-side',narrow.matches)
+  document.addEventListener('visibilitychange',() => {if (document.hidden) store.flushAll()})
+  window.addEventListener('beforeunload',event => {
+    if (store.atRisk() || docs.some(d=>d.writing)) {
+      store.flushAll()
+      event.preventDefault()
+      event.returnValue=true
+    }
+  })
+  window.addEventListener('beforeprint',() => {article.innerHTML=render(current.text)})
+  window.addEventListener('afterprint',() => {if(mode!=='read') article.replaceChildren()})
+  reader.onscroll = () => {
+    if (mode!=='read') return
+    let line=1
+    for (const title of article.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+      if (title.offsetTop>reader.scrollTop+60) break
+      line = headings.find(h=>'section-'+h.id===title.id)?.line || line
+    }
+    highlight(line)
+  }
+  reader.onclick = e => {
+    const link = e.target.closest('a[href^="#"]')
+    if (!link) return
+    e.preventDefault()
+    try {document.getElementById(decodeURIComponent(link.hash.slice(1)))?.scrollIntoView()} catch {}
+  }
+}
+
+async function start() {
+  app.classList.toggle('no-side',narrow.matches)
+  appearance()
+  store = await library(doc => {
+    doc.handle = null
+    if (doc.path) {doc.path=null;doc.images?.dispose();doc.images=null}
+    if (current) {list(); remember('active',current.id)}
+    toast('检测到另一窗口的修改，已保留冲突副本')
+  },updateStatus)
+  docs = store.docs
+  initUI(action)
+  editor = createEditor($('#editor'),render,imageSrc,changed,position)
+  listen()
+  const active = preferences('active','')
+  if (desktop) {
+    recentDocuments(docs,await native('recent_paths'))
+    ready=true
+    const paths=await native('drain_paths')
+    if (paths.length) await queueOpen(paths)
+    else if (!current) await activate(docs.find(d=>d.id===active) || docs[0])
+  } else show(docs.find(d=>d.id===active) || docs[0])
+}
+start().catch(err=>{
+  error(err)
+  if (desktop) window.addEventListener('moye-close',()=>native('quit'),{once:true})
+})

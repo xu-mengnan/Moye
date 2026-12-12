@@ -1,0 +1,111 @@
+name: Build Moye
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Prepare a draft release from this build
+        type: boolean
+        default: false
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS · Apple Silicon + Intel
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Prepare Rust
+        run: rustup toolchain install stable --profile minimal
+      - name: Test, build, sign and open a local document
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: |
+          bash desktop/build-macos.sh
+          cp 墨页-macOS-universal.zip Moye-macOS-universal.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Moye-macOS
+          path: Moye-macOS-universal.zip
+          if-no-files-found: error
+          compression-level: 0
+  windows:
+    name: Windows · x64
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Test and build portable executable
+        shell: pwsh
+        env:
+          RUSTUP_TOOLCHAIN: stable
+          PYTHONUTF8: '1'
+        run: |
+          rustup toolchain install stable --profile minimal
+          ./desktop/association/test.ps1
+          ./desktop/build.ps1
+          python desktop/notices.py --target x86_64-pc-windows-msvc --output THIRD-PARTY-NOTICES.txt
+          if ($LASTEXITCODE) { throw 'License collection failed' }
+          python desktop/package.py
+          if ($LASTEXITCODE) { throw 'Packaging failed' }
+          Copy-Item -LiteralPath '墨页-Windows.zip' -Destination Moye-Windows-x64.zip
+          Copy-Item -LiteralPath '墨页.html' -Destination Moye-Offline.html
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Moye-Windows
+          path: |
+            Moye-Windows-x64.zip
+            Moye-Offline.html
+          if-no-files-found: error
+          compression-level: 0
+  draft:
+    name: Verify assets and prepare a draft
+    if: github.event_name == 'workflow_dispatch' && inputs.draft && github.ref == 'refs/heads/main'
+    needs: [macos, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: Moye-*
+          path: packages
+          merge-multiple: true
+      - name: Check archives and attach assets to unreleased version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cd packages
+          unzip -t Moye-Windows-x64.zip
+          unzip -t Moye-macOS-universal.zip
+          sha256sum Moye-Windows-x64.zip Moye-macOS-universal.zip Moye-Offline.html > SHA256SUMS.txt
+          gh release create "v$version" --draft --target "$GITHUB_SHA" --title "墨页 Moye v$version" \
+            --notes-file ../desktop/release.md \
+            Moye-Windows-x64.zip Moye-macOS-universal.zip Moye-Offline.html SHA256SUMS.txt
