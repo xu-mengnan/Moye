@@ -1,16 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EditorState } from '@codemirror/state'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import { markdown } from '@codemirror/lang-markdown'
 import { GFM } from '@lezer/markdown'
 import { livePreview } from '../src/live.js'
 
 function editor(doc) {
-  return EditorState.create({
+  const state = EditorState.create({
     doc,
     extensions: [markdown({ extensions: [GFM] }), livePreview(() => '', () => '')]
   })
+  // EditorView normally continues parsing in idle time. In this DOM-free
+  // fixture, finish the initial decoration window before asserting its ranges.
+  const end = state.doc.line(Math.min(state.doc.lines, 500)).to
+  const tree = ensureSyntaxTree(state, end, 2000)
+  assert.ok(tree, 'Markdown parse did not finish the first viewport')
+  return tree === syntaxTree(state) ? state : state.update({}).state
 }
 
 // Exercise the same state transitions as an EditorView, without mounting a DOM.
