@@ -8,7 +8,8 @@ product=$(node -p 'require("./src-tauri/tauri.conf.json").productName')
 export MACOSX_DEPLOYMENT_TARGET
 MACOSX_DEPLOYMENT_TARGET=$(node -p 'require("./src-tauri/tauri.conf.json").bundle.macOS.minimumSystemVersion')
 exe=moye
-zip="$PWD/墨页-macOS-universal.zip"
+mkdir -p "$PWD/output/packages"
+zip="$PWD/output/packages/墨页-macOS-universal.zip"
 
 xcrun --find clang >/dev/null
 rustup target add aarch64-apple-darwin x86_64-apple-darwin

@@ -8,6 +8,19 @@
 #workspace .fold span,.tab-select span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #folder-tree {max-height:35vh;overflow:auto;overscroll-behavior:contain}
 .tree-group {margin-left:12px;padding-left:3px;border-left:1px solid var(--edge)}
+.tree-entry {display:flex;align-items:center;gap:2px}
+.tree-entry .tree-item {flex:1;min-width:0}
+.tree-entry .tree-actions {width:23px;height:26px;color:var(--muted)}
+.tree-entry .tree-actions .ico {width:16px}
+.tree-target {border:1px solid var(--edge);border-radius:9px;overflow:hidden}
+.tree-target button {justify-content:flex-start;color:var(--text);text-align:left;max-width:100%}
+.tree-target button span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tree-target .ico {width:16px;height:16px;color:var(--accent)}
+.tree-breadcrumb {display:flex;align-items:center;flex-wrap:wrap;gap:3px;padding:6px;color:var(--muted);background:var(--rail);font-size:13px}
+.tree-breadcrumb button {padding:0 5px;height:28px}
+.tree-breadcrumb button:last-child {color:var(--accent);font-weight:600}
+.tree-folders {display:flex;flex-direction:column;max-height:32vh;min-height:5em;overflow:auto;padding:8px;color:var(--muted);font-size:13px}
+.tree-folders button {height:34px;width:100%;gap:9px}
 .tree-item {height:32px;gap:7px;font-size:13px;width:100%;padding:0 7px}
 .tree-item .ico {width:15px;height:15px;color:var(--muted)}
 .tree-item[aria-expanded] {font-weight:550}

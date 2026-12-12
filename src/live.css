@@ -124,3 +124,13 @@
   border-radius: 8px;
 }
 .moye-live .live-image.is-cover { width: 100% }
+#toolbar .complete-trigger{color:var(--accent);gap:5px;font-size:13px}
+#toolbar .complete-trigger kbd{font:600 13px/16px var(--mono);border:1px solid var(--edge);background:var(--paper);width:17px;border-radius:4px}
+.moye-live .live-toc{white-space:normal}
+.moye-live .live-toc .md-toc{margin:0;cursor:text}
+.live-toc button{display:block;width:100%;font-size:.95em;white-space:normal;text-align:left;height:auto;color:var(--accent);line-height:1.8}
+.moye-live .live-note{height:auto;font-size:.76em;vertical-align:super;font-weight:550;line-height:1;padding:0 .14em;color:var(--accent)}
+.moye-live .live-note-label{font-size:.88em;font-weight:600;color:var(--accent)}
+.moye-live .cm-line.live-yaml{color:var(--muted);line-height:1.65}
+.moye-live .cm-line.live-yaml.live-first{padding-top:.45em;min-height:auto}
+.moye-live .cm-line.live-yaml.live-last{padding-bottom:.45em}

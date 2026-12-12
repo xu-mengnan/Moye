@@ -54,7 +54,7 @@ footer b{margin-right:auto}
   .hero p{font-size:clamp(13px,3.6vw,16px)}.actions a{min-width:130px;height:45px;font-size:15px}.lake{background-position:62% bottom;height:215px}
   .columns,.platforms{grid-template-columns:1fr;gap:22px}.columns{margin-top:35px}
   .download,.preview,.faq{padding:52px 0}.switch{margin:20px auto 25px}
-  button{font-size:13px;padding:6px 11px}h2{font-size:clamp(23px,5.6vw,34px)}
+  button{font-size:clamp(12px,3.4vw,13px);padding:6px clamp(5px,1.9vw,11px)}h2{font-size:clamp(23px,5.6vw,34px)}
   footer{gap:13px;font-size:13px}footer b{width:100%}
 }
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*{transition:none!important}}

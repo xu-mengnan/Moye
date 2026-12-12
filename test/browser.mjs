@@ -1,6 +1,10 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import tableSmoke from './table-browser.mjs'
+import treeSmoke from './tree-browser.mjs'
+import foldingSmoke from './folding-browser.mjs'
+import markdownSmoke from './markdown-browser.mjs'
 import workspaceSmoke from './workspace-smoke.js'
 import smoke from './browser-smoke.js'
 
@@ -72,6 +76,13 @@ try {
   assert.match(html,/class="hljs-keyword"/)
   assert.doesNotMatch(html,/<button\b|<script\b/)
   console.log('PASS code copy, math, diagram and offline HTML export')
+  await markdownSmoke(await watch())
+  await tableSmoke(await watch())
+  console.log('PASS visual table editing')
+  await foldingSmoke(await watch())
+  console.log('PASS heading folding')
+  await treeSmoke(await watch())
+  console.log('PASS file tree management')
   await workspaceSmoke(await watch())
   console.log('PASS folder tree, duplicate names and restored tabs')
   const desktop=await watch(true)

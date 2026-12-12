@@ -1,0 +1,33 @@
+.moye-live .live-table :is(th,td){cursor:cell;transition:box-shadow .12s}
+.moye-live .live-table :is(th,td):hover{box-shadow:inset 0 0 0 2px var(--accent)}
+#table-editor{width:min(960px,95vw);padding:20px;max-height:92vh;max-height:92dvh}
+#table-editor[open]{display:flex;flex-direction:column}
+#table-editor h2{gap:9px;font-weight:640}
+#table-editor h2>.ico{color:var(--accent)}
+#table-editor h2 span{font-size:12px;color:var(--muted);font-weight:400}
+#table-editor .push{display:flex}
+#table-editor .push button{color:var(--text);width:32px}
+#table-editor .grid-tools{display:flex;flex-wrap:wrap;gap:5px 12px;padding:14px 0}
+#table-editor .grid-tools>div{display:flex;background:var(--quiet);padding:3px;gap:1px;border-radius:8px}
+#table-editor .grid-tools button{font-size:13px;height:28px;color:var(--text);padding:0 10px}
+#table-editor [data-grid^=remove]:enabled:hover{background:#bc414119;color:#bd4343}
+#table-editor .grid-tools button[aria-pressed=true]{background:var(--paper);color:var(--accent);box-shadow:0 1px 3px #2337251a}
+#table-editor .grid-scroll{min-height:80px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--edge);border-radius:9px}
+#table-editor table{table-layout:fixed;width:100%;border-spacing:0}
+#table-editor tr:first-child{position:sticky;top:0;z-index:1}
+#table-editor th,#table-editor td{min-width:136px;padding:0;background:var(--paper);vertical-align:middle}
+#table-editor th{background:var(--quiet);text-align:left}
+#table-editor tr+tr td{border-top:1px solid var(--line)}
+#table-editor :is(th,td)+:is(th,td){border-left:1px solid var(--line)}
+#table-editor input{display:block;height:43px;font:14px var(--body);border:none;border-radius:0;background:none;margin:0;color:inherit;box-shadow:none}
+#table-editor th input{font-weight:640}
+#table-editor input:focus{background:var(--wash);box-shadow:inset 0 0 0 2px var(--accent)}
+#table-editor footer{margin-top:17px;justify-content:space-between}
+#table-editor footer span{font-size:12px;color:var(--muted)}
+@media(max-width:760px){
+  #table-editor{padding:14px}
+  #table-editor .grid-tools{padding:10px 0;gap:5px}
+  #table-editor .grid-tools button{font-size:12px;padding:0 7px}
+  #table-editor footer{margin-top:10px}
+}
+@media print{#table-editor[open]{display:none}}

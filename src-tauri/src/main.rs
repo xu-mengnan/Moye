@@ -17,8 +17,8 @@ use tauri_plugin_dialog::DialogExt;
 const TYPES: &[&str] = &["md", "markdown", "mkd", "mdown", "mdx", "txt"];
 const STATE_ERROR: &str = "文件状态异常，请重新启动墨页";
 
-// Only documents supplied by the OS, the native picker or the app's own list
-// of previously opened files are addressable through IPC. Never grant a tree.
+// Workspace operations use a separate, session-scoped folder grant. Opening
+// a document promotes only that specific file to the read/save grant set.
 #[derive(Default)]
 struct Session {
     workspace: workspace::Workspace,
@@ -53,6 +53,10 @@ fn remember(app: &AppHandle, path: &str, keep: bool) -> Result<(), String> {
             .map_err(|_| STATE_ERROR)?
             .insert(path.to_owned());
     }
+    persist_recents(app, &recent);
+    Ok(())
+}
+fn persist_recents(app: &AppHandle, recent: &[String]) {
     if let Some(target) = recent_path(app) {
         // Disk write failure here must not turn a successful document save
         // into a failed one. Explicitly reopening via the picker still works.
@@ -60,12 +64,11 @@ fn remember(app: &AppHandle, path: &str, keep: bool) -> Result<(), String> {
             let dir = target.parent().unwrap();
             fs::create_dir_all(dir)?;
             let mut temp = tempfile::NamedTempFile::new_in(dir)?;
-            temp.write_all(&serde_json::to_vec(&*recent)?)?;
+            temp.write_all(&serde_json::to_vec(recent)?)?;
             temp.persist(target)?;
             Ok(())
         })();
     }
-    Ok(())
 }
 impl Session {
     fn authorize(&self, paths: impl IntoIterator<Item = PathBuf>) -> Vec<String> {
@@ -345,6 +348,8 @@ fn main() {
             workspace::open_workspace,
             workspace::workspace_entries,
             workspace::workspace_open,
+            workspace::workspace_create,
+            workspace::workspace_move,
             workspace::close_workspace,
             drain_paths,
             dropped_photo,

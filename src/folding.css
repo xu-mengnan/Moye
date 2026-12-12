@@ -1,0 +1,21 @@
+/* Place controls in the existing margin, keeping the text column aligned. */
+.cm-editor .heading-fold,#reader .heading-fold{
+  width:20px;height:20px;margin-inline:-22px 2px;padding:0;vertical-align:middle;
+  background:transparent;color:var(--muted);border-radius:5px;user-select:none
+}
+.heading-fold::before{
+  content:"";display:block;width:6px;height:6px;border-right:1.6px solid currentColor;
+  border-bottom:1.6px solid currentColor;transform:translateY(-1px) rotate(45deg)
+}
+.heading-fold[aria-expanded=false]::before{transform:translateX(-1px) rotate(-45deg)}
+.cm-editor .heading-fold[aria-expanded=false],#reader .heading-fold[aria-expanded=false],
+.cm-editor .heading-fold:hover,#reader .heading-fold:hover{
+  background:var(--tint);color:var(--accent)
+}
+.cm-editor .heading-folded{
+  margin-inline:.65em;padding:0 .45em;height:1.3em;vertical-align:middle;
+  color:var(--accent);background:var(--tint);font:600 13px/1 var(--sans)
+}
+.heading-folded::after{content:"•••";letter-spacing:.1em}
+@media screen{#reader article>.section-hidden{display:none}}
+@media print{#reader .heading-fold{display:none}}

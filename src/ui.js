@@ -11,7 +11,7 @@ const keys = {
 }
 const shortcut = id => keys[id] ? mod + '+' + keys[id] : ''
 const toolset = [
-  ['undo','撤销'],['redo','重做'],null,['heading','段落样式'],null,
+  ['undo','撤销'],['redo','重做'],null,['complete','Markdown 语法补全'],['heading','段落样式'],null,
   ['bold','加粗'],['italic','斜体'],['strike','删除线'],['code','行内代码'],['quote','引用'],null,
   ['ul','无序列表'],['ol','有序列表'],['task','任务列表'],null,
   ['link','插入链接'],['image','插入图片'],['table','插入表格'],['block','代码块'],['rule','分隔线','minus']
@@ -35,6 +35,7 @@ export function initUI(action) {
   $('#toolbar').innerHTML = toolset.map(t => {
     if (!t) return '<i class="divider"></i>'
     const [id,title,svg=id] = t
+    if (id === 'complete') return '<button class="complete-trigger" data-action="complete" aria-label="Markdown 语法补全" title="Markdown 语法补全（行首 / 或 Ctrl + 空格）"><kbd>/</kbd>补全</button>'
     if (id === 'heading') return '<button id="heading" data-action="heading" title="段落样式"><span>正文</span>'+icon('down')+'</button>'
     return '<button class="icon-btn" data-icon="'+svg+'" title="'+title+'" data-action="'+id+'"></button>'
   }).join('')
@@ -59,8 +60,9 @@ export function initUI(action) {
   })
   window.addEventListener('resize',() => menu.hidden = true)
   document.addEventListener('keydown',event => {
-    if (event.isComposing || dlg.open) return
+    if (event.isComposing || dlg.open || document.querySelector('#table-editor[open]')) return
     if (event.key==='Escape') {
+      if (event.target.closest('.cm-editor')?.querySelector('.cm-tooltip-autocomplete')) return
       if (!menu.hidden) menu.hidden=true
       else if (document.activeElement === $('#filter')) run('filter')
       else if (event.target.closest('.cm-search')) return
@@ -131,7 +133,8 @@ export function modal(title,content,confirm='',danger=false) {
 export function keyHelp() {
   const names = {open:'打开文件',save:'保存文件',saveAs:'另存为',find:'查找与替换',bold:'加粗',italic:'斜体',link:'插入链接',code:'行内代码',source:'编辑 / 源码',read:'切换阅读',focus:'专注模式',sidebar:'显示 / 收起侧栏'}
   const lines = Object.entries(names).map(([id,label])=>[label,shortcut(id)])
-  lines.push(['打开文件夹',mod+'+Shift+O'],['关闭标签',mod+'+W'],['切换标签','Ctrl+Tab'])
+  lines.push(['Markdown 语法补全','行首 / 或 Ctrl+空格'],['打开文件夹',mod+'+Shift+O'],['关闭标签',mod+'+W'],['切换标签','Ctrl+Tab'],
+    ['折叠全部标题',mod+'+Alt+['],['展开全部标题',mod+'+Alt+]'])
   lines.splice(4,0,['正文 / 标题',mod+'+0 ~ 6'])
   modal('键盘快捷键',lines.map(([a,b]) => '<div class="option">'+a+'<kbd>'+b+'</kbd></div>').join('')+'<small>部分组合键由浏览器保留，可在独立窗口使用。按 Esc 退出专注。</small>')
 }
@@ -145,5 +148,5 @@ export function settingsForm(prefs,desktop) {
     '<label class="option">记录本地历史版本<input type="checkbox" name="history" '+(prefs.history?'checked':'')+'></label>'+
     '<label class="option">加载网络图片<input type="checkbox" name="remote" '+(prefs.remote?'checked':'')+'></label>'+
     '<small>开启后，预览会向图片所在的网站请求内容。本地草稿仅供恢复，请定期保存 .md 文件。</small>'+
-    '<small>墨页 0.3.0　·　离线 Markdown 编辑器</small>','应用')
+    '<small>墨页 0.4.0　·　离线 Markdown 编辑器</small>','应用')
 }

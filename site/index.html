@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="墨页 Moye 是一款轻量、离线的中文 Markdown 编辑器。无需登录，支持即时排版、文件夹、多标签、历史版本、公式和流程图。">
+<meta name="description" content="墨页 Moye 是一款轻量、离线的中文 Markdown 编辑器。无需登录，支持即时排版、表格编辑、文件树管理、标题折叠、公式和流程图。">
 <meta name="theme-color" content="#f8faf6">
 <meta name="referrer" content="no-referrer">
 <meta property="og:title" content="墨页 Moye · 离线 Markdown 编辑器">
@@ -19,7 +19,7 @@
 <a class="navbutton" href="editor/">在线体验</a></nav></header>
 <main>
 <section class="hero">
-<a class="news" href="https://github.com/xu-mengnan/Moye/releases/tag/v{{version}}"><b>v{{version}}</b> 文件夹、历史版本与技术写作 ↗</a>
+<a class="news" href="https://github.com/xu-mengnan/Moye/releases/tag/v{{version}}"><b>v{{version}}</b> 表格编辑、文件树管理与标题折叠 ↗</a>
 <h1>打开即写，<em>落笔成章</em>。</h1>
 <p>一款轻量的中文 Markdown 编辑器。<br>无需登录，离线写作，直接保存到你的文件夹。</p>
 <div class="actions"><a href="#download" class="solid"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载墨页</a>
@@ -28,10 +28,10 @@
 </section>
 <section class="wrap preview" id="preview">
 <h2>从一页手记，到一本技术笔记</h2>
-<div class="switch" role="group" aria-label="切换界面预览"><button data-img="day" aria-pressed="true">日常写作</button><button data-img="tech" aria-pressed="false">代码与公式</button><button data-img="night" aria-pressed="false">深色模式</button></div>
+<div class="switch" role="group" aria-label="切换界面预览"><button data-img="day" aria-pressed="true">日常写作</button><button data-img="table" aria-pressed="false">编辑表格</button><button data-img="tech" aria-pressed="false">代码与公式</button><button data-img="night" aria-pressed="false">深色模式</button></div>
 <a href="editor/" aria-label="打开在线编辑器"><img width="1320" height="880" id="screen" src="day.png" alt="墨页日常写作界面"></a>
 <div class="columns">
-<div><h3>原文就在手边</h3><p>点击一行修改 Markdown，移开光标看排版。打开文件夹，在标签间切换，不必把笔记导入专用格式。</p></div>
+<div><h3>原文就在手边</h3><p>点击单元格直接编辑表格，按标题收起长文。桌面版还能在文件树里新建、改名和移动笔记。</p></div>
 <div><h3>让思路看得见</h3><p>写下带高亮的代码，用 KaTeX 排公式，用 Mermaid 画流程图。导出一份带图的 HTML，离线也能阅读。</p></div>
 <div><h3>写错了也能回看</h3><p>从本机历史中预览旧稿，恢复到编辑区后再决定是否保存。桌面版写回前还会检查原文件是否已被修改。</p></div>
 </div>
@@ -47,13 +47,14 @@
 </div></section>
 <section class="wrap faq" id="faq">
 <h2>常见问题</h2>
-<details><summary>在线体验会上传我的文档吗？</summary><p>编辑器在浏览器内处理文稿，不会把文档上传到服务器。打开网页时会连接 GitHub Pages。网络图片默认关闭，开启后会向图片所在网站发出请求。<a href="https://github.com/xu-mengnan/Moye/blob/main/PRIVACY.md">隐私说明</a></p></details>
+<details><summary>浏览器里可以整理文件夹吗？</summary><p>支持文件系统写入的浏览器在获得授权后可以新建文件和文件夹。只读导入时只能浏览。移动和重命名请使用桌面版，移动后请检查图片和相对链接。</p></details>
+<details><summary>在线体验会上传我的文档吗？</summary><p>编辑器在浏览器内处理文稿，不会把文档上传到服务器。打开网页时会连接 GitHub Pages。网络图片默认关闭，开启后会向图片所在网站发出请求。<a href="https://github.com/xu-mengnan/Moye/blob/main/docs/privacy.md">隐私说明</a></p></details>
 <details><summary>草稿保存在哪里？换电脑后还能找回吗？</summary><p>草稿和历史版本保存在本机应用或浏览器中，不跨设备同步。切换浏览器、清理存储或重装前，请使用 Ctrl / ⌘ + S 保存到文件。浏览器权限不足时会下载一份副本。</p></details>
 <details><summary>怎样把带图的笔记分享给别人？</summary><p>桌面版默认将插入的图片放到文档旁的同名 .assets 文件夹。分享时请一起复制文档和图片目录，或从更多菜单导出包含已加载本地图片的 HTML。</p></details>
 <details><summary>怎么反馈问题或参与开发？</summary><p>可以在 <a href="https://github.com/xu-mengnan/Moye/issues/new/choose">GitHub Issues</a> 提交问题和功能建议，或阅读<a href="https://github.com/xu-mengnan/Moye/blob/main/CONTRIBUTING.md">贡献指南</a>。请先从示例文档和截图中移除私人信息。</p></details>
 </section>
 </main>
-<footer class="wrap"><b>墨页 Moye</b><a href="https://github.com/xu-mengnan/Moye/blob/main/使用说明.txt">使用说明</a><a href="https://github.com/xu-mengnan/Moye/releases">更新记录</a><a href="https://github.com/xu-mengnan/Moye/blob/main/PRIVACY.md">隐私</a><a href="LICENSE.txt">MIT</a></footer>
+<footer class="wrap"><b>墨页 Moye</b><a href="https://github.com/xu-mengnan/Moye/blob/main/docs/usage.md">使用说明</a><a href="https://github.com/xu-mengnan/Moye/releases">更新记录</a><a href="https://github.com/xu-mengnan/Moye/blob/main/docs/privacy.md">隐私</a><a href="LICENSE.txt">MIT</a></footer>
 <script>
 const screenImage=document.getElementById('screen')
 for(const btn of document.querySelectorAll('[data-img]')) btn.onclick=()=>{

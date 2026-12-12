@@ -61,3 +61,40 @@
   .prose tr,.prose blockquote{break-inside:avoid}
   @page{margin:18mm}
 }
+/* Shared by the live surface, reading mode, print and standalone HTML. */
+.prose mark,.live-highlight{background:#ffe69a;color:#503a06;border-radius:3px;padding-inline:.06em}
+.prose sup,.prose sub,.live-sup,.live-sub{font-size:.76em;line-height:0}
+.live-sup{vertical-align:super}
+.live-sub{vertical-align:sub}
+.prose .md-toc{border-left:3px solid var(--accent);padding:.65em 1.1em;background:var(--wash);border-radius:0 8px 8px 0;margin:1em 0;line-height:1.8}
+.md-toc strong{display:block;margin-bottom:.35em;font-size:.95em;color:var(--ink)}
+.prose .md-toc ul{margin:0;padding:0;list-style:none}
+.prose .md-toc li,.prose .md-toc button{padding-left:calc(var(--depth)*1.2em)}
+.prose .md-toc a{text-decoration:none}
+.prose .md-toc a:hover{text-decoration:underline}
+.md-alert.alert-note{--alert:#2566b1}
+.md-alert.alert-tip{--alert:#22744f}
+.md-alert.alert-important{--alert:#7950ae}
+.md-alert.alert-warning{--alert:#99610e}
+.md-alert.alert-caution{--alert:#bc4047}
+.prose blockquote.md-alert,.moye-live .cm-line.live-quote.md-alert{
+  border-left-color:var(--alert);background:var(--quiet);
+  background:color-mix(in srgb,var(--alert) 7%,transparent);color:var(--ink)
+}
+.md-alert .alert-title{color:var(--alert);font-weight:650;letter-spacing:.02em}
+.prose blockquote.md-alert>.alert-title+p{margin-top:.25em}
+.prose .footnotes{margin-top:2em;border-top:1px solid var(--edge,var(--line));font-size:.9em;color:var(--text,var(--ink))}
+.prose .footnotes ol{padding-left:1.6em}
+.prose .footnotes p{margin:.4em 0}
+.prose .footnotes li,.footnote-ref a{scroll-margin-top:36px}
+.footnote-ref a,.footnote-backref{font-weight:550;text-decoration:none}
+.footnote-backref{padding-inline:.15em}
+.footnote-ref a:hover,.footnote-backref:hover{text-decoration:underline}
+@media screen{
+  :root.dark .md-alert.alert-note{--alert:#8abeff}
+  :root.dark .md-alert.alert-tip{--alert:#80d2a0}
+  :root.dark .md-alert.alert-important{--alert:#c6a3ff}
+  :root.dark .md-alert.alert-warning{--alert:#f4c172}
+  :root.dark .md-alert.alert-caution{--alert:#ffa0a4}
+  :root.dark .prose mark,:root.dark .live-highlight{background:#715722;color:#fff1c6}
+}

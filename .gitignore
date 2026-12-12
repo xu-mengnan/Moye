@@ -8,6 +8,7 @@ src-tauri/gen/
 dist/
 *.exe
 /墨页.html
+/使用说明.txt
 /注册打开方式.cmd
 /取消注册.cmd
 /MoyeAssociation.ps1

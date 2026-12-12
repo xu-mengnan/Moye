@@ -1,0 +1,23 @@
+#editor .cm-tooltip.moye-completions {
+  overflow:hidden;border:1px solid var(--edge);border-radius:11px;
+  color:var(--ink);background:var(--paper);box-shadow:var(--shadow)
+}
+#editor .moye-completions>ul {
+  padding:5px;width:min(274px,84vw);max-height:min(292px,36vh);
+  font:13.5px/1.6 var(--sans);scrollbar-width:thin;overscroll-behavior:contain
+}
+#editor .moye-completions>ul>li {
+  display:flex;align-items:center;gap:12px;padding:6px 9px;cursor:pointer;border-radius:6px
+}
+#editor .moye-completions>ul>li:hover {background:var(--hover)}
+#editor .moye-completions>ul>li[aria-selected] {background:var(--tint);color:var(--accent)}
+#editor .moye-completions .cm-completionDetail {
+  margin-left:auto;color:var(--muted);font:12px var(--mono)
+}
+#editor .moye-completions li[aria-selected] .cm-completionDetail {color:var(--accent)}
+#editor .moye-completions::after {
+  content:'↑ ↓ 选择　Enter / Tab 插入　Esc 取消';display:block;
+  padding:6px 10px;color:var(--muted);font:11.5px/1.6 var(--sans);
+  background:var(--rail);border-top:1px solid var(--line)
+}
+@media (max-height:500px) { #editor .moye-completions::after {display:none} }

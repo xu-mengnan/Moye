@@ -6,7 +6,7 @@
 
 - 先搜索[已有议题](https://github.com/xu-mengnan/Moye/issues)。同一问题可以直接补充复现条件。
 - [报告问题](https://github.com/xu-mengnan/Moye/issues/new?template=bug_report.yml)时请写明版本、系统、使用的客户端以及最短复现步骤。请用虚构内容替换私人文档、用户名、路径和截图中的敏感信息。
-- [提出功能建议](https://github.com/xu-mengnan/Moye/issues/new?template=feature_request.yml)时，可以附上当前操作和希望减少的步骤。涉及存储格式、文件权限或新增依赖的大改动，建议先讨论设计。可参考[路线图](ROADMAP.md)。
+- [提出功能建议](https://github.com/xu-mengnan/Moye/issues/new?template=feature_request.yml)时，可以附上当前操作和希望减少的步骤。涉及存储格式、文件权限或新增依赖的大改动，建议先讨论设计。可参考[路线图](docs/roadmap.md)。
 - 涉及未授权访问或数据泄露的情况，请按[安全报告流程](SECURITY.md)私下反馈。
 
 ## 本地验证
@@ -42,6 +42,10 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 | 保存与恢复 | 新建后取消保存、外部修改冲突、恢复历史后再保存、UTF-8 BOM 与换行 |
 | 工作区和图片 | 同名文档、切换文件夹、含空格的中文路径、导出 HTML 后检查图片 |
 | 离线能力 | 断网运行，保持「加载网络图片」关闭，检查公式和图表 |
+
+## 记录用户可见的改动
+
+修改功能、快捷键、默认设置、存储位置或兼容性时，请同步更新[使用指南](docs/usage.md)，并将改动写入 [CHANGELOG.md](CHANGELOG.md) 的待发布部分。描述入口、使用方法、升级影响和已知限制。发布时按[发行流程](docs/releasing.md)整理为带版本号的条目。
 
 ## 提交合并请求
 

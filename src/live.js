@@ -1,9 +1,11 @@
 import { StateField, StateEffect } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
+import { frontMatterLines, alertType, tocPattern } from './blocks.js'
 import { formula } from './math.js'
 import { copyCode, highlightRanges, languageName } from './syntax.js'
 import { paintDiagrams } from './diagrams.js'
+import { Table } from './table.js'
 
 export { mathLanguage } from './math.js'
 
@@ -14,6 +16,69 @@ function editAt(view, element, offset) {
   const anchor = view.posAtDOM(element) + offset
   view.dispatch({ selection: { anchor }, scrollIntoView: true })
   view.focus()
+}
+
+// Reuse the same debounced markdown-it analysis as the outline. This keeps
+// chapter names and footnote numbers stable across viewport boundaries.
+export const updatePreview = StateEffect.define()
+export const previewField = StateField.define({
+  create:()=>null,
+  update(value,tr) {
+    for (const effect of tr.effects) if (effect.is(updatePreview)) return effect.value
+    return value
+  }
+})
+
+function jumpTo(view,number) {
+  if (number<1 || number>view.state.doc.lines) return
+  const anchor=view.state.doc.line(number).from
+  view.dispatch({selection:{anchor},effects:EditorView.scrollIntoView(anchor,{y:'start',yMargin:28})})
+  view.focus()
+}
+
+class Contents extends WidgetType {
+  constructor(headings) {super();this.headings=headings}
+  eq(other) {return this.headings===other.headings}
+  toDOM(view) {
+    const box=document.createElement('div')
+    box.className='prose live-toc'
+    const nav=document.createElement('nav')
+    nav.className='md-toc'
+    nav.setAttribute('aria-label','目录')
+    const label=document.createElement('strong')
+    label.textContent=this.headings.length ? '目录' : '目录 · 添加标题后自动生成'
+    label.title='点击编辑目录标记'
+    nav.append(label)
+    const min=this.headings.reduce((v,h)=>Math.min(v,h.level),6)
+    for(const h of this.headings) {
+      const item=document.createElement('button')
+      item.type='button'
+      item.style.setProperty('--depth', h.level-min)
+      item.textContent=h.title
+      item.onclick=()=>jumpTo(view,h.line)
+      nav.append(item)
+    }
+    box.append(nav)
+    box.onmousedown=e=>e.preventDefault()
+    box.onclick=e=>{if (!e.target.closest('button')) editAt(view,box,1)}
+    return box
+  }
+}
+
+class Footnote extends WidgetType {
+  constructor(note) {super();this.note=note}
+  eq(other) {return this.note===other.note}
+  toDOM(view) {
+    const el=document.createElement('button')
+    el.className='live-note'
+    el.type='button'
+    el.textContent='['+this.note.number+']'
+    el.title=this.note.content.slice(0,300)
+    el.setAttribute('aria-label','跳到脚注 '+this.note.number)
+    el.onmousedown=e=>e.preventDefault()
+    el.onclick=()=>jumpTo(view,this.note.line)
+    return el
+  }
 }
 
 class Check extends WidgetType {
@@ -119,28 +184,6 @@ class Picture extends WidgetType {
   }
 }
 
-class Table extends WidgetType {
-  constructor(md, render) { super(); this.md = md; this.render = render }
-  eq(other) { return other.md === this.md }
-  toDOM(view) {
-    const box = document.createElement('div')
-    box.className = 'prose live-table'
-    box.title = '点击编辑表格'
-    // Use the same HTML-disabled renderer as reading mode.
-    box.innerHTML = this.render(this.md)
-    box.addEventListener('mousedown', event => event.preventDefault())
-    box.addEventListener('click', event => {
-      event.preventDefault()
-      const row = event.target.closest('tr')?.rowIndex ?? 0
-      const lines = this.md.split('\n')
-      const line = Math.min(row ? row + 1 : 0, lines.length - 1)
-      const start = line ? lines.slice(0, line).join('\n').length + 1 : 0
-      editAt(view, box, start + lines[line].match(/^\s*\|?\s*/)[0].length)
-    })
-    return box
-  }
-}
-
 function externalUrl(url) {
   if (/^www\./i.test(url)) url = 'https://' + url
   else if (/^[^\s:@/]+@[^\s:@/]+$/.test(url)) url = 'mailto:' + url
@@ -150,7 +193,8 @@ function externalUrl(url) {
 
 const inline = {
   Emphasis: 'live-em', StrongEmphasis: 'live-strong',
-  Strikethrough: 'live-strike', InlineCode: 'live-code'
+  Strikethrough: 'live-strike', InlineCode: 'live-code',
+  Highlight: 'live-highlight', Superscript:'live-sup', Subscript:'live-sub'
 }
 const bullet = new SymbolWidget('live-bullet', '•')
 const rule = new SymbolWidget('live-rule')
@@ -181,8 +225,29 @@ function decorate(state, first, last, render, imageSrc) {
       line(doc.line(i).from, cls + (i === begin ? ' live-first' : '') + (i === end ? ' live-last' : ''))
     }
   }
+  const preview=state.field(previewField,false)
+  const metaLines=frontMatterLines(doc)
+  const metaEnd=metaLines ? doc.line(metaLines).to : -1
+  if (metaLines && first<=metaLines) {
+    lines(0,metaEnd,'live-fenced live-yaml')
+    for(let i=first;i<=Math.min(last,metaLines);i++) {
+      const row=doc.line(i), key=/^[^#:\s][^:]*:(?=\s|$)/.exec(row.text)
+      if (key) mark(row.from,row.from+key[0].length,'hljs-attr')
+    }
+  }
+  const tocStarts=new Set()
+  for(const number of preview?.toc || []) {
+    if(number<first || number>last) continue
+    const row=doc.line(number)
+    if (tocPattern.test(row.text)) {
+      tocStarts.add(row.from)
+      hide(row.from,row.to,new Contents(preview.headings),true)
+    }
+  }
   tree.iterate({ from, to, enter(node) {
     const { name, from: a, to: b } = node
+    if (name!=='Document' && b<=metaEnd) return false
+    if (name!=='Document' && tocStarts.size && tocStarts.has(doc.lineAt(a).from) && b<=doc.lineAt(a).to) return false
     if (name.startsWith('ATXHeading') || name.startsWith('SetextHeading')) {
       line(doc.lineAt(a).from, 'live-title live-h' + name.slice(-1))
     } else if (name === 'HeaderMark') {
@@ -192,12 +257,16 @@ function decorate(state, first, last, render, imageSrc) {
     } else if (inline[name]) {
       const n = node.node
       mark(n.firstChild.to, n.lastChild.from, inline[name])
-    } else if (name === 'EmphasisMark' || name === 'StrikethroughMark' || name === 'CodeMark') {
+    } else if (name === 'EmphasisMark' || name === 'StrikethroughMark' || name === 'InlineMark' || name === 'CodeMark') {
       hide(a, b)
     } else if (name === 'Escape') {
       hide(a, a + 1)
     } else if (name === 'Blockquote') {
-      lines(a, b, 'live-quote')
+      const firstLine=doc.lineAt(a)
+      const marker=/^>[ \t]*/.exec(doc.sliceString(a,firstLine.to))
+      const kind=marker && alertType(doc.sliceString(a+marker[0].length,firstLine.to).trimEnd())
+      lines(a,b,kind ? 'live-quote md-alert alert-'+kind.name : 'live-quote')
+      if (kind) hide(a+marker[0].length,firstLine.to,new SymbolWidget('alert-title',kind.title))
     } else if (name === 'QuoteMark') {
       hide(a, b + (doc.sliceString(b, b + 1) === ' ' ? 1 : 0))
     } else if (name === 'ListMark') {
@@ -245,6 +314,16 @@ function decorate(state, first, last, render, imageSrc) {
       lines(a, b, 'live-table-source')
       if (doc.lineAt(a).from === a && doc.lineAt(b).to === b)
         hide(a, b, new Table(text(node), render), true)
+      return false
+    } else if (name==='LinkReference' || (name==='Link' && !node.node.getChild('URL'))) {
+      const label=/^\[\^([^\s[\]\\]{1,256})\]/.exec(doc.sliceString(a,Math.min(b,a+259)))
+      const note=label && preview?.notes.get(label[1])
+      if (note?.number) {
+        const row=doc.lineAt(a)
+        if (row.number===note.line && doc.sliceString(a+label[0].length,a+label[0].length+1)===':') {
+          hide(a,a+label[0].length+1,new SymbolWidget('live-note-label','['+note.number+'] '))
+        } else if (name==='Link' && label[0].length===b-a) hide(a,b,new Footnote(note))
+      }
       return false
     } else if (name === 'Image' || name === 'Link') {
       const n = node.node, destination = n.getChild('URL')
@@ -303,7 +382,7 @@ export function livePreview(render, imageSrc) {
         if (effect.is(focused)) focus = effect.value
         if (effect.is(windowChanged)) ({ first, last } = effect.value)
       }
-      if (tr.docChanged || first !== base.first || last !== base.last || base.tree !== syntaxTree(tr.state)) {
+      if (tr.docChanged || tr.effects.some(effect=>effect.is(updatePreview)) || first !== base.first || last !== base.last || base.tree !== syntaxTree(tr.state)) {
         const count = tr.state.doc.lines
         if (count <= 500) { first = 1; last = count }
         base = decorate(tr.state, Math.min(first, count), Math.min(last, count), render, imageSrc)

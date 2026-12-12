@@ -30,7 +30,7 @@ for (const file of Object.keys(bundle.metafile.inputs)) {
     folder = dirname(folder)
   }
 }
-const css = (await Promise.all(['base','prose','live','workspace'].map(name => read('src/' + name + '.css')))).join('\n')
+const css = (await Promise.all(['base','prose','live','workspace','completions','table','folding'].map(name => read('src/' + name + '.css')))).join('\n')
 // Only bundle WOFF2. Keep the rules in a separate style element so static
 // exports can include them when (and only when) they contain math.
 const katex = 'node_modules/katex/'

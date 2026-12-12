@@ -1,4 +1,7 @@
 import MarkdownIt from 'markdown-it'
+import { installBlocks } from './blocks.js'
+import { installInlineMarks } from './inline-marks.js'
+import { installFootnotes } from './footnotes.js'
 import { installMath } from './math.js'
 import { installCode, exportDiagrams } from './syntax.js'
 
@@ -15,6 +18,9 @@ function textOf(inline) {
 
 export function markdownTools(imageSrc) {
   const md = new MarkdownIt({ html:false, breaks:true, linkify:true })
+  installBlocks(md)
+  installFootnotes(md)
+  installInlineMarks(md)
   installMath(md)
   installCode(md)
   const image = md.renderer.rules.image
@@ -38,8 +44,8 @@ export function markdownTools(imageSrc) {
     }
     return self.renderToken(tokens,i,options)
   }
-  function parse(source, show, exporting=false) {
-    const env = {}, headings = [], ids = new Set()
+  function parse(source, show, exporting=false, preview) {
+    const env = {}, headings = [], sections = [], ids = new Set()
     let count = 0
     const tokens = md.parse(source, env)
     for (let i = 0; i < tokens.length; i++) {
@@ -52,6 +58,7 @@ export function markdownTools(imageSrc) {
         ids.add(id)
         t.attrSet('id', 'section-' + id)
         headings.push({level:Number(t.tag[1]), line:t.map[0]+1, title, id})
+        if (preview && t.level===0) sections.push({...headings.at(-1), endLine:t.map[1]})
       }
       if (t.type === 'inline') {
         const first = t.children[0]
@@ -66,7 +73,16 @@ export function markdownTools(imageSrc) {
         count += textOf(t).replace(/\s/g,'').length
       } else if (t.type === 'code_block' || t.type === 'fence') count += t.content.replace(/\s/g,'').length
     }
-    if (!show) return {headings, count}
+    if (!show) {
+      if (preview) {
+        preview.sections = sections
+        preview.toc = tokens.filter(t=>t.type==='toc').map(t=>t.map[0]+1)
+        preview.headings = preview.toc.length ? headings : []
+        preview.notes = env.footnotes
+      }
+      return {headings, count}
+    }
+    env.headings = headings
     for (const t of tokens) {
       if (t.type !== 'inline') continue
       for (const child of t.children) {
@@ -83,7 +99,7 @@ export function markdownTools(imageSrc) {
       md.renderer.render(tokens, md.options, {...env, diagrams, exporting}))
     return md.renderer.render(tokens, md.options, env)
   }
-  return { analyze:source => parse(source, false), render:(source, opts) => parse(source, true, opts?.exporting) }
+  return { analyze:(source, preview) => parse(source, false, false, preview), render:(source, opts) => parse(source, true, opts?.exporting) }
 }
 
 export function decodeDocument(buffer) {

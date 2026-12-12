@@ -25,7 +25,7 @@ body:
     attributes:
       label: 墨页版本和系统环境
       description: 可在设置中查看版本。浏览器用户请同时填写浏览器名称和版本。
-      placeholder: 例如墨页 0.3.0，Windows 11 x64
+      placeholder: 例如墨页 0.4.0，Windows 11 x64
     validations:
       required: true
   - type: textarea

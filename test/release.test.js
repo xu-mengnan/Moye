@@ -1,0 +1,29 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { releaseNotes } from '../scripts/release-notes.mjs'
+
+const log = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8')
+
+test('release notes include only the requested version, with public links', () => {
+  const notes = releaseNotes(log.replaceAll('\n','\r\n'), '0.3.0')
+  assert.match(notes, /文件夹与标签页/)
+  assert.match(notes, /\/blob\/v0\.3\.0\/使用说明\.txt/)
+  assert.doesNotMatch(notes, /releases\/download\/v0\.2\.0\//)
+  assert.match(releaseNotes(log, '0.2.0'), /打开与编辑/)
+})
+
+test('the current release covers each user workflow and uses versioned links', () => {
+  const notes = releaseNotes(log, '0.4.0')
+  for (const name of ['可视化表格编辑','文件树管理','标题折叠','Markdown 语法补全'])
+    assert.ok(notes.includes('### '+name))
+  assert.ok(notes.includes('/blob/v0.4.0/docs/usage.md'))
+  assert.doesNotMatch(notes, /releases\/download\/v0\.3\.0\//)
+})
+
+test('do not publish missing, duplicate, incomplete or stale release notes', () => {
+  assert.throws(() => releaseNotes(log, '9999.0.0'))
+  assert.throws(() => releaseNotes(log + '\n' + log, '0.3.0'))
+  assert.throws(() => releaseNotes(log.replaceAll('### 升级与兼容性','### 待填写'), '0.3.0'))
+  assert.throws(() => releaseNotes(log.replaceAll('/download/v0.3.0/', '/download/v0.2.0/'), '0.3.0'))
+})

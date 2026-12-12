@@ -1,17 +1,18 @@
-//! The folder picker grants a session-scoped listing. Only clicking a document
-//! promotes that individual path into the existing document authorization set.
-use super::{files, Session, STATE_ERROR};
+//! The folder picker grants a session-scoped listing and scoped mutations.
+//! General document IPC stays limited to explicitly opened documents.
+use super::{files, persist_recents, Session, STATE_ERROR};
 use serde::Serialize;
 use std::{
     fs,
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use tauri::{State, WebviewWindow};
+use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 const STALE: &str = "文件夹已关闭或切换，请重新打开";
 const INVALID: &str = "无法打开此项，请刷新文件夹";
+const EXISTS: &str = "已有同名文件或文件夹，请换一个名称";
 
 #[derive(Default)]
 pub struct Workspace(Mutex<(u64, Option<PathBuf>)>);
@@ -39,6 +40,13 @@ impl Workspace {
             state.1 = None;
         }
         Ok(())
+    }
+
+    // Keep the same folder selected until the filesystem operation finishes.
+    fn modify<T>(&self, id: u64, op: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
+        let state = self.0.lock().map_err(|_| STATE_ERROR)?;
+        let root = state.1.as_deref().filter(|_| state.0 == id).ok_or(STALE)?;
+        op(root)
     }
 }
 
@@ -69,6 +77,9 @@ fn linked(info: &fs::Metadata) -> bool {
 
 fn resolve(root: &Path, relative: &str, directory: bool) -> Result<PathBuf, String> {
     let mut path = root.to_owned();
+    if linked(&fs::symlink_metadata(root).map_err(|_| INVALID)?) {
+        return Err(INVALID.into());
+    }
     if !relative.is_empty() {
         for name in relative.split('/') {
             if !visible(name) {
@@ -111,6 +122,196 @@ fn list(root: &Path, relative: &str) -> Result<Vec<Entry>, String> {
         }
     }
     Ok(result)
+}
+
+// The parent must exist and pass the same component checks as opening a file.
+// Only the final component may be new. Reject Windows device names even on Mac
+// so a portable folder can be opened on both systems.
+fn destination(root: &Path, relative: &str, directory: bool) -> Result<PathBuf, String> {
+    if relative.starts_with('/') {
+        return Err(INVALID.into());
+    }
+    let (folder, name) = relative.rsplit_once('/').unwrap_or(("", relative));
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    let serial = stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"));
+    if !visible(name)
+        || name.trim() != name
+        || name.ends_with('.')
+        || name.contains(['<', '>', '"', '|', '?', '*'])
+        || matches!(
+            stem.as_str(),
+            "CON" | "AUX" | "NUL" | "PRN" | "CONIN$" | "CONOUT$"
+        )
+        || serial.is_some_and(|n| {
+            matches!(
+                n,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+        || (!directory && !files::allowed(Path::new(name)))
+    {
+        return Err("名称无效，请使用普通文件名和支持的文档扩展名".into());
+    }
+    let parent = resolve(root, folder, true)?;
+    let lower = name.to_lowercase();
+    for item in fs::read_dir(&parent).map_err(|_| INVALID)? {
+        let item = item.map_err(|_| INVALID)?;
+        if item.file_name().to_string_lossy().to_lowercase() == lower {
+            return Err(EXISTS.into());
+        }
+    }
+    Ok(parent.join(name))
+}
+
+fn write_error(error: std::io::Error) -> String {
+    match error.kind() {
+        std::io::ErrorKind::AlreadyExists => EXISTS.into(),
+        std::io::ErrorKind::PermissionDenied => "访问被拒绝，请检查目录权限或文件占用情况".into(),
+        _ => format!("无法完成文件操作（{error}）"),
+    }
+}
+
+fn create(session: &Session, id: u64, relative: &str, directory: bool) -> Result<(), String> {
+    session.workspace.modify(id, |root| {
+        let path = destination(root, relative, directory)?;
+        if directory {
+            fs::create_dir(path).map_err(write_error)
+        } else {
+            fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(path)
+                .map(|_| ())
+                .map_err(write_error)
+        }
+    })
+}
+
+// std::fs::rename may replace a file that a different application creates
+// after our checks. The OS must also enforce "no replacement" atomically.
+#[cfg(windows)]
+fn rename_exclusive(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn MoveFileExW(old: *const u16, new: *const u16, flags: u32) -> i32;
+    }
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<u16>>();
+    let (old, new) = (wide(from), wide(to));
+    // SAFETY: both paths are validated, NUL-terminated UTF-16 buffers alive
+    // for the whole call. No REPLACE_EXISTING or COPY_ALLOWED flags.
+    if unsafe { MoveFileExW(old.as_ptr(), new.as_ptr(), 0) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn rename_exclusive(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::{
+        ffi::CString,
+        os::raw::{c_char, c_int, c_uint},
+        os::unix::ffi::OsStrExt,
+    };
+    unsafe extern "C" {
+        #[cfg(target_os = "macos")]
+        fn renamex_np(from: *const c_char, to: *const c_char, flags: c_uint) -> c_int;
+        #[cfg(target_os = "linux")]
+        fn renameat2(
+            old_dir: c_int,
+            from: *const c_char,
+            new_dir: c_int,
+            to: *const c_char,
+            flags: c_uint,
+        ) -> c_int;
+    }
+    let old = CString::new(from.as_os_str().as_bytes())?;
+    let new = CString::new(to.as_os_str().as_bytes())?;
+    // SAFETY: CString owns each NUL-terminated path until the call returns.
+    #[cfg(target_os = "macos")]
+    let rc = unsafe { renamex_np(old.as_ptr(), new.as_ptr(), 4) }; // RENAME_EXCL
+    #[cfg(target_os = "linux")]
+    let rc = unsafe { renameat2(-100, old.as_ptr(), -100, new.as_ptr(), 1) }; // AT_FDCWD, RENAME_NOREPLACE
+    if rc != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+fn rename_exclusive(_from: &Path, _to: &Path) -> std::io::Result<()> {
+    Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+}
+
+fn relocate(
+    session: &Session,
+    id: u64,
+    from: &str,
+    to: &str,
+    directory: bool,
+    persist: impl FnOnce(&[String]),
+) -> Result<(String, String), String> {
+    if from.is_empty() {
+        return Err(INVALID.into());
+    }
+    session.workspace.modify(id, |root| {
+        let source = resolve(root, from, directory)?;
+        let target = destination(root, to, directory)?;
+        if directory && target.starts_with(&source) {
+            return Err("不能将文件夹移动到自身或其子目录".into());
+        }
+        let (old, new) = (files::display_path(&source)?, files::display_path(&target)?);
+        // Acquire in remember() order before changing anything on disk.
+        let mut recent = session.recent.lock().map_err(|_| STATE_ERROR)?;
+        let mut grants = session.grants.lock().map_err(|_| STATE_ERROR)?;
+        let mut pending = session.pending.lock().map_err(|_| STATE_ERROR)?;
+        if recent.iter().any(|p| Path::new(p).starts_with(&new)) {
+            return Err("目标路径已有最近记录，请先检查并移除失效记录".into());
+        }
+        let remap = |s: &String| match Path::new(s).strip_prefix(&old) {
+            Ok(tail) if tail.as_os_str().is_empty() => new.clone(),
+            Ok(tail) if directory => Path::new(&new).join(tail).to_string_lossy().into_owned(),
+            _ => s.clone(),
+        };
+        rename_exclusive(&source, &target).map_err(write_error)?;
+        *grants = grants.iter().map(remap).collect();
+        for p in recent.iter_mut().chain(pending.iter_mut()) {
+            *p = remap(p);
+        }
+        persist(&recent);
+        Ok((old, new))
+    })
+}
+
+#[tauri::command]
+pub async fn workspace_create(
+    session: State<'_, Session>,
+    id: u64,
+    relative: String,
+    directory: bool,
+) -> Result<(), String> {
+    create(&session, id, &relative, directory)
+}
+
+#[tauri::command]
+pub async fn workspace_move(
+    app: AppHandle,
+    session: State<'_, Session>,
+    id: u64,
+    from: String,
+    to: String,
+    directory: bool,
+) -> Result<(String, String), String> {
+    relocate(&session, id, &from, &to, directory, |paths| {
+        persist_recents(&app, paths)
+    })
 }
 
 #[tauri::command]
@@ -174,6 +375,112 @@ pub fn close_workspace(id: u64, session: State<'_, Session>) -> Result<(), Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn create_scoped_documents_and_directories_without_overwriting() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(temp.path()).unwrap();
+        let session = Session::default();
+        let id = session.workspace.select(root.clone()).unwrap();
+        create(&session, id, "写作", true).unwrap();
+        create(&session, id, "写作/第一篇.MD", false).unwrap();
+        let note = root.join("写作").join("第一篇.MD");
+        assert_eq!(fs::read(&note).unwrap(), b"");
+        fs::write(&note, "原稿").unwrap();
+        for name in [
+            "写作/第一篇.md",
+            "写作/第一篇.MD",
+            "写作/1.png",
+            "/outside.md",
+            "../outside.md",
+            "写作//2.md",
+            "NUL.txt",
+            "a.md:1.md",
+            "bad?.md",
+            ".hidden.md",
+            "../new/name.txt",
+        ] {
+            assert!(create(&session, id, name, false).is_err(), "{name}");
+        }
+        for name in [
+            "",
+            "写作",
+            "写作/第一篇.MD",
+            "/",
+            "..",
+            "a/../b",
+            "COM1",
+            "ab.",
+            "  ",
+            "外部\\目录",
+        ] {
+            assert!(create(&session, id, name, true).is_err(), "{name}");
+        }
+        assert!(session.grants.lock().unwrap().is_empty());
+        assert_eq!(fs::read_to_string(note).unwrap(), "原稿");
+        session.workspace.close(id).unwrap();
+        assert!(create(&session, id, "过期.md", false).is_err());
+    }
+
+    #[test]
+    fn move_tracks_only_the_selected_subtree_and_never_replaces() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(temp.path()).unwrap();
+        let session = Session::default();
+        let id = session.workspace.select(root.clone()).unwrap();
+        for dir in ["甲", "甲/子目录", "甲乙", "归档"] {
+            create(&session, id, dir, true).unwrap();
+        }
+        let relative = "甲/子目录/草稿.md";
+        create(&session, id, relative, false).unwrap();
+        create(&session, id, "甲乙/旧稿.md", false).unwrap();
+        let note = authorize_document(&session, id, relative).unwrap();
+        let other = authorize_document(&session, id, "甲乙/旧稿.md").unwrap();
+        fs::write(&note, "编辑内容").unwrap();
+        *session.recent.lock().unwrap() = vec![note.clone(), other.clone()];
+        *session.pending.lock().unwrap() = vec![note.clone()];
+        for (from, to, dir) in [
+            ("", "x", true),
+            ("甲", "../x", true),
+            ("甲", "甲/子目录/x", true),
+            ("甲", "归档", true),
+            (relative, "甲乙/旧稿.md", false),
+            (relative, "文本.cmd", false),
+        ] {
+            assert!(relocate(&session, id, from, to, dir, |_| panic!()).is_err());
+        }
+        let moved = files::display_path(
+            &root
+                .join("归档")
+                .join("笔记")
+                .join("子目录")
+                .join("草稿.md"),
+        )
+        .unwrap();
+        relocate(&session, id, "甲", "归档/笔记", true, |recent| {
+            assert_eq!(recent, &[moved.clone(), other.clone()])
+        })
+        .unwrap();
+        assert!(session.check(&note).is_err());
+        assert!(session.check(&moved).is_ok());
+        assert_eq!(session.pending.lock().unwrap()[0], moved);
+        let (src, dest) = relocate(
+            &session,
+            id,
+            "归档/笔记/子目录/草稿.md",
+            "新稿.md",
+            false,
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(src, moved);
+        assert_eq!(fs::read_to_string(&dest).unwrap(), "编辑内容");
+        assert!(session.check(&src).is_err());
+        assert!(session.check(&dest).is_ok());
+        assert!(session.check(&other).is_ok());
+        assert!(rename_exclusive(Path::new(&dest), Path::new(&other)).is_err());
+        assert_eq!(fs::read(&other).unwrap(), b"");
+    }
 
     #[test]
     fn folder_changes_invalidate_stale_requests_and_only_grant_clicked_documents() {
@@ -244,5 +551,11 @@ mod tests {
         assert!(list(&root, "").unwrap().is_empty());
         assert!(list(&root, "external").is_err());
         assert!(resolve(&root, "test.md", false).is_err());
+        let session = Session::default();
+        let id = session.workspace.select(root.clone()).unwrap();
+        assert!(create(&session, id, "external/new.md", false).is_err());
+        assert!(relocate(&session, id, "test.md", "new.md", false, |_| {}).is_err());
+        assert!(relocate(&session, id, "external", "another", true, |_| {}).is_err());
+        assert_eq!(fs::read_to_string(note).unwrap(), "outside");
     }
 }

@@ -5,7 +5,11 @@ import { markdown, insertNewlineContinueMarkupCommand, deleteMarkupBackward } fr
 import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language'
 import { GFM } from '@lezer/markdown'
 import { search, searchKeymap, openSearchPanel, closeSearchPanel } from '@codemirror/search'
-import { livePreview, mathLanguage } from './live.js'
+import { livePreview, mathLanguage, previewField, updatePreview } from './live.js'
+import { inlineLanguage } from './inline-marks.js'
+import { completionExtension, openCompletions } from './completions.js'
+import { headingEffects, headingFolding, foldEditor } from './folding.js'
+import { editTableAt } from './table.js'
 
 const display = new Compartment()
 const phrases = {
@@ -17,7 +21,7 @@ export const marks = {bold:'**', italic:'*', strike:'~~', code:'`'}
 const prefix = /^(\s*)(#{1,6}\s+|>\s?|[-+*] (?:\[[ xX]\] )?|\d+[.)] )?/
 const markers = {ul:'- ', task:'- [ ] ', quote:'> ', ol:'1. '}
 
-export function createEditor(parent, render, imageSrc, changed, position) {
+export function createEditor(parent, render, imageSrc, changed, position, refresh) {
   const style = mode => mode === 'source'
     ? [syntaxHighlighting(defaultHighlightStyle),highlightActiveLine()]
     : livePreview(render,imageSrc)
@@ -26,7 +30,8 @@ export function createEditor(parent, render, imageSrc, changed, position) {
     extensions:[
       history(), EditorView.lineWrapping, EditorState.tabSize.of(4),
       EditorView.contentAttributes.of({'aria-label':'Markdown 编辑区',autocorrect:'off',spellcheck:'false'}),
-      markdown({extensions:[GFM, mathLanguage], addKeymap:false, completeHTMLTags:false}),
+      previewField, completionExtension, headingFolding(refresh),
+      markdown({extensions:[GFM, mathLanguage, inlineLanguage], addKeymap:false, completeHTMLTags:false}),
       keymap.of([
         {key:'Enter',run:insertNewlineContinueMarkupCommand({nonTightLists:false})},
         {key:'Backspace',run:deleteMarkupBackward},
@@ -95,6 +100,7 @@ export function createEditor(parent, render, imageSrc, changed, position) {
       block(fence+'\n'+text+'\n'+fence,fence.length+1,fence.length+1+text.length)
     } else if (action === 'table') {
       block('| 第一列 | 第二列 | 第三列 |\n| --- | --- | --- |\n| 内容 | 内容 | 内容 |\n| 内容 | 内容 | 内容 |',2,5)
+      if (view.dom.classList.contains('moye-live')) editTableAt(view,view.state.selection.main.from)
     } else if (action === 'rule') block('---')
     else if (/^h[0-6]$/.test(action) || markers[action]) {
       const a = doc.lineAt(from), b = doc.lineAt(Math.max(from,to-1))
@@ -124,6 +130,15 @@ export function createEditor(parent, render, imageSrc, changed, position) {
       heading:line.text.match(/^(#{1,6})\s/)?.[1].length || 0,
       undo:undoDepth(view.state),redo:redoDepth(view.state)}
   }
-  return {view, load,saveView,setStyle,replace,block,format,info,jump,find:() => openSearchPanel(view),
+  function setPreview(info, headings=info.headings) {
+    const prev=view.state.field(previewField)
+    const effects=headingEffects(view.state,info.sections ?? headings,refresh)
+    if (info.toc.length || info.notes.size || prev?.toc.length || prev?.notes.size)
+      effects.push(updatePreview.of(info))
+    view.dispatch({effects})
+  }
+  return {view, load,saveView,setStyle,replace,block,format,info,jump,setPreview,
+    foldAll:close=>foldEditor(view,close,refresh),
+    complete:()=>openCompletions(view),find:() => openSearchPanel(view),
     selected:() => view.state.sliceDoc(view.state.selection.main.from,view.state.selection.main.to)}
 }

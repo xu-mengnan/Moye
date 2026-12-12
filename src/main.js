@@ -9,6 +9,8 @@ import { versionArchive, needsSave } from './history.js'
 import { insertPhoto, saveWithAssets } from './assets.js'
 import { createWorkspace } from './workspace.js'
 import { bindCopy } from './syntax.js'
+import { relocationPlan } from './relocation.js'
+import { bindReaderFolding, revealInReader, foldReader } from './folding.js'
 import { localImages } from './local-images.js'
 
 const app = $('#app'), reader = $('#reader'), article = $('#reader article')
@@ -102,7 +104,9 @@ function highlight(line) {
 
 function refresh() {
   clearTimeout(analysisTimer)
-  const info = analyze(current.text)
+  const preview = {}
+  const info = analyze(current.text,preview)
+  editor?.setPreview(preview,info.headings)
   $('#count').textContent = info.count.toLocaleString('zh-CN')+' 字'
   $('#time').innerHTML = icon('clock')+'约 '+Math.ceil(info.count/400)+' 分钟阅读'
   if (JSON.stringify(headings)!==JSON.stringify(info.headings) || !$('#outline').childElementCount) {
@@ -176,8 +180,12 @@ function redrawImages() {
     editor.view.scrollDOM.scrollTop = scroll
   }
 }
+function closeTable() {
+  document.querySelector('#table-editor[open]')?.close()
+}
 function show(doc, focus=false) {
   if (doc!==current) {
+    closeTable()
     if (current) {
       finishCheckpoint(current)
       current.readTop = reader.scrollTop
@@ -216,6 +224,31 @@ function detach(doc) {
   doc.path=doc.version=doc.disk=doc.handle=null
   doc.name=doc.name.replace(/(\.[^.]+)$/,'（恢复副本）$1')
   store.schedule(doc)
+}
+async function moved(from,to,directory) {
+  const plan=relocationPlan(docs,from,to,directory)
+  const writes=[]
+  for (const doc of plan.displaced) {
+    if (doc.loaded || pendingEdits(doc)) {
+      detach(doc)
+      writes.push(store.flush(doc))
+    } else {
+      doc.images?.dispose()
+      docs.splice(docs.indexOf(doc),1)
+      writes.push(store.flush(doc,true))
+    }
+  }
+  for (const {doc,changes} of plan.moved) {
+    Object.assign(doc,changes)
+    if (doc.loaded || doc.images) attach(doc)
+    writes.push(store.flush(doc))
+  }
+  list()
+  if (plan.moved.some(item=>item.doc===current)) redrawImages()
+  if ((await Promise.all(writes)).includes(false))
+    toast('文件已经移动，但本地草稿记录更新失败，请将修改保存到文件')
+  else if (plan.displaced.some(doc=>doc.changedDraft))
+    toast('新位置曾有其他文稿，旧内容已保留为恢复副本')
 }
 async function activate(doc) {
   if (!doc) return false
@@ -281,6 +314,8 @@ function queueOpen(paths) {
 
 async function requestClose() {
   if (closing || !ready) return
+  if (workspace?.busy()) return toast('正在整理文件，请稍后再退出')
+  closeTable()
   if ($('#dialog').open) {$('#dialog').close();return}
   if (docs.some(d=>d.writing)) return toast('正在保存，请稍候再退出')
   closing=true
@@ -310,6 +345,7 @@ async function requestClose() {
 
 if (desktop) {
   window.addEventListener('moye-photos',async()=>{
+    closeTable()
     const doc=current
     for (;;) {
       let next
@@ -346,8 +382,8 @@ function jump(line) {
   rendering++
   if (mode==='read') {
     const h = headings.find(h=>h.line===line)
+    if (h) revealInReader(article,document.getElementById('section-'+h.id))?.scrollIntoView({block:'start'})
     if (line===1) reader.scrollTop=0
-    else if (h) document.getElementById('section-'+h.id)?.scrollIntoView({block:'start'})
   } else editor.jump(line)
   highlight(line)
   if (narrow.matches) app.classList.add('no-side')
@@ -412,6 +448,7 @@ async function receive(file,handle,relativePath) {
   if (!handle) toast('已导入草稿，保存时将选择位置或下载副本')
 }
 async function save(as,doc=current) {
+  if (workspace?.busy()) return toast('正在整理文件，请稍后再保存')
   if (doc.writing) return
   doc.writing = true
   const prior=doc.disk, snapshot=doc.text
@@ -596,6 +633,8 @@ async function action(id,button) {
       if (!filter.hidden) filter.focus()
       return
     }
+    case 'foldAll': case 'unfoldAll':
+      return mode==='read' ? foldReader(article,id==='foldAll') : editor.foldAll(id==='foldAll')
     case 'keys':return keyHelp()
     case 'history': return versions(current)
     case 'settings': {
@@ -616,6 +655,7 @@ async function action(id,button) {
       ['saveAs','另存为…','save'],...(!desktop?[['download','下载 Markdown 副本','download']]:[]),
       ['html','导出 HTML','source'],['print','打印 / 导出 PDF','print'],null,
       ...(!current.path ? [current.images ? ['detach','取消图片文件夹关联','folder'] : ['attach','关联图片文件夹…','folder']] : []),
+      ['foldAll','折叠全部标题','sidebar'],['unfoldAll','展开全部标题','down'],null,
       ['find','查找与替换','search'],['focus','专注模式','focus'],['keys','快捷键','keyboard'],
       ['history','历史版本','clock'],['settings','设置','settings'],['licenses','开源许可','book']
     ],'right')
@@ -626,12 +666,14 @@ async function action(id,button) {
   }
   if (mode==='read') return toast('切回编辑模式即可修改')
   if (id==='heading') return popup(button,Array.from({length:7},(_,i)=>['h'+i,i?'标题 '+i:'正文','',mod+'+'+i]))
+  if (id==='complete') return editor.complete()
   if (id==='image') return $('#photo').click()
   if (id==='link') return insertLink()
   editor.format(id)
 }
 function listen() {
   bindCopy(article)
+  bindReaderFolding(article,()=>current)
   $('#filter').oninput = list
   $('#openFile').onchange = async e => {
     const files = Array.from(e.target.files)
@@ -668,6 +710,7 @@ function listen() {
     e.preventDefault()
     e.stopPropagation()
     if ($('#dialog').open) return
+    closeTable()
     const files = [...e.dataTransfer.files]
     const handles = [...e.dataTransfer.items].map(item => item.getAsFileSystemHandle?.().catch(()=>null))
     for (const [i,file] of files.entries()) {
@@ -690,6 +733,7 @@ function listen() {
     if (mode!=='read') return
     let line=1
     for (const title of article.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+      if (!title.getClientRects().length) continue
       if (title.offsetTop>reader.scrollTop+60) break
       line = headings.find(h=>'section-'+h.id===title.id)?.line || line
     }
@@ -699,7 +743,7 @@ function listen() {
     const link = e.target.closest('a[href^="#"]')
     if (!link) return
     e.preventDefault()
-    try {document.getElementById(decodeURIComponent(link.hash.slice(1)))?.scrollIntoView()} catch {}
+    try {revealInReader(article,document.getElementById(decodeURIComponent(link.hash.slice(1))))?.scrollIntoView()} catch {}
   }
 }
 
@@ -714,8 +758,8 @@ async function start() {
   },updateStatus)
   docs = store.docs
   initUI(action)
-  workspace=createWorkspace({docs,active:()=>current,activate,queueOpen,receive,fresh,error,toast,flush:doc=>store.flush(doc)})
-  editor = createEditor($('#editor'),render,imageSrc,changed,position)
+  workspace=createWorkspace({docs,modal,moved,busy:()=>closing,active:()=>current,activate,queueOpen,receive,fresh,error,toast,flush:doc=>store.flush(doc)})
+  editor = createEditor($('#editor'),render,imageSrc,changed,position,refresh)
   listen()
   const active = preferences('active','')
   if (desktop) {

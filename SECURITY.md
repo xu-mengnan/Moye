@@ -13,4 +13,4 @@
 
 请注明问题出现的具体版本。如果已经在[最新发行版](https://github.com/xu-mengnan/Moye/releases/latest)验证过，也请附上结果。请只在有权测试的环境中验证。
 
-普通功能问题请使用[缺陷报告](https://github.com/xu-mengnan/Moye/issues/new?template=bug_report.yml)。草稿、历史版本、网络图片与导出文件的数据处理方式见[隐私说明](PRIVACY.md)。
+普通功能问题请使用[缺陷报告](https://github.com/xu-mengnan/Moye/issues/new?template=bug_report.yml)。草稿、历史版本、网络图片与导出文件的数据处理方式见[隐私说明](docs/privacy.md)。

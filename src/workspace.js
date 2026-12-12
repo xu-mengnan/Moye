@@ -2,8 +2,8 @@ import {icon} from './icons.js'
 import {desktop, native, pathKey} from './native.js'
 import {needsSave} from './history.js'
 import {preferences, remember} from './library.js'
+import {createInBrowser, documentName, inside, join, moveDialog, nameDialog, parentPath, showOperations} from './tree-operations.js'
 
-const documentName = /\.(md|markdown|mkd|mdown|mdx|txt)$/i
 const order = new Intl.Collator('zh-CN', {numeric:true, sensitivity:'base'})
 const compare = (a,b) => Number(b.directory)-Number(a.directory) || order.compare(a.name,b.name)
 
@@ -76,7 +76,7 @@ function label(el, text) {
   el.append(span)
 }
 
-export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,error,toast,flush}) {
+export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,error,toast,flush,modal,moved,busy}) {
   const saved = preferences('tabs',[])
   let tabs = openTabs(docs,Array.isArray(saved)?saved:[])
   const strip = document.createElement('div')
@@ -85,7 +85,9 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
   strip.setAttribute('aria-label','打开的文档')
   strip.hidden=true
   document.querySelector('.topbar').after(strip)
-  const run = fn => event => Promise.resolve(fn(event)).catch(error)
+  const run = fn => async event => {
+    try {await fn(event)} catch (err) {error(err)}
+  }
   function status() {
     const d = active()
     if (d) strip.children[tabs.indexOf(d)]?.classList.toggle('modified',needsSave(d))
@@ -158,11 +160,12 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
   const heading=document.createElement('div')
   heading.className='side-heading'
   const fold=button('','down','fold')
-  const change=button('切换文件夹','folder','icon-btn push')
+  const add=button('新建文件或文件夹','plus','icon-btn push')
+  const change=button('切换文件夹','folder')
   const refresh=button('刷新文件夹',null)
   refresh.innerHTML='<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4v6h-6m6 0a9 9 0 1 0-1 7"/></svg>'
   const quit=button('关闭文件夹','close')
-  heading.append(fold,change,refresh,quit)
+  heading.append(fold,add,change,refresh,quit)
   const tree=document.createElement('nav')
   tree.id='folder-tree'
   tree.className='rows'
@@ -177,6 +180,8 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
   heading.hidden=tree.hidden=true
   let root=null
   let opened = new WeakMap()
+  let expanded = new Set()
+  let writing=false
   let marked
   function markFile() {
     marked?.removeAttribute('aria-current')
@@ -207,6 +212,71 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
       markFile()
     }
   }
+  function operations(anchor,item,point) {
+    if (writing || busy() || document.querySelector('dialog[open]')) return
+    const source=root
+    showOperations(anchor,item,run(op=>manage(item,source,op)),point)
+  }
+  add.onclick=()=>operations(add,root)
+  async function manage(item,source,op) {
+    if (!source || root!==source || writing || busy()) return
+    const create=op==='new' || op==='mkdir'
+    if (!desktop) {
+      if (!create) return toast('浏览器无法保证移动或重命名时不覆盖其他文件，请使用桌面版')
+      if (!item.handle) return toast('浏览器导入的目录为只读。请重新授权打开文件夹或使用桌面版')
+    }
+    const directory=create ? op==='mkdir' : item.directory
+    const old=item.relative || ''
+    let target
+    if (op==='move') {
+      const parent=await moveDialog(modal,item,source,entries)
+      if (parent==null) return
+      target=join(parent,item.name)
+    } else {
+      const name=await nameDialog(modal,item,!create,directory)
+      if (!name) return
+      target=join(create?old:parentPath(old),name)
+    }
+    if (source!==root || writing || busy()) return
+    if (target===old) return toast('名称和位置未变化')
+    if (docs.some(doc=>doc.writing)) return toast('正在保存文档，请稍候再试')
+    let created
+    writing=true
+    try {
+      if (create) {
+        let handle
+        if (desktop) await native('workspace_create',{id:source.id,relative:target,directory})
+        else handle=await createInBrowser(item,target.split('/').at(-1),directory)
+        if (!directory) created={relative:target,handle}
+        toast(directory?'已新建文件夹':'已新建文件')
+      } else {
+        // Save recovery data before moving the underlying file. The edit
+        // buffer and its undo stack stay attached to the same document.
+        for (const doc of docs.filter(d=>d.path && needsSave(d))) {
+          if (!await flush(doc)) throw Error('本地草稿未能写入，已取消文件操作')
+        }
+        const [from,to]=await native('workspace_move',{id:source.id,from:old,to:target,directory})
+        toast(op==='move'?'已移动到选定文件夹':'已重命名')
+        await moved(from,to,directory)
+        const remap=key=>inside(key,old)?target+key.slice(old.length):key
+        expanded=new Set([...expanded].map(remap))
+        for (const doc of docs) {
+          const previous=opened.get(doc)
+          if (previous && inside(previous.key,old))
+            opened.set(doc,{key:remap(previous.key),path:pathKey(doc.path)})
+        }
+      }
+    } finally {
+      writing=false
+    }
+    if (root!==source) return
+    for (let path=directory?target:parentPath(target);path;path=parentPath(path)) expanded.add(path)
+    await display(root)
+    if (root!==source) return
+    if (created) await openFile(created,source)
+    Array.from(tree.querySelectorAll('[data-entry]')).find(el=>el.dataset.entry===target)
+      ?.scrollIntoView({block:'nearest'})
+  }
   async function populate(folder,container,source) {
     const message=document.createElement('p')
     message.className='empty'
@@ -225,36 +295,54 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
       message.textContent='没有可打开的文档'
       return
     }
-    const content=document.createDocumentFragment()
+    const content=document.createDocumentFragment(), reopen=[]
     for (const item of items) {
       item.id=source.id
       item.relative=[folder.relative,item.name].filter(Boolean).join('/')
       const row=button(item.name,item.directory?'down':'file','tree-item')
       row.title=item.relative
       label(row,item.name)
-      content.append(row)
+      const node=document.createElement('div')
+      node.className='tree-entry'
+      node.dataset.entry=item.relative
+      const more=button(item.name+' 的文件树操作','more','icon-btn tree-actions')
+      more.onclick=()=>operations(more,item)
+      node.oncontextmenu=event=>{
+        event.preventDefault()
+        operations(more,item,event)
+      }
+      node.append(row,more)
+      content.append(node)
       if (item.directory) {
-        row.setAttribute('aria-expanded','false')
+        const open=expanded.has(item.relative)
+        row.setAttribute('aria-expanded',open)
         const group=document.createElement('div')
         group.className='tree-group'
-        group.hidden=true
+        group.hidden=!open
+        if (open) reopen.push(()=>populate(item,group,source))
         content.append(group)
         row.onclick=run(async()=>{
           group.hidden=!group.hidden
           row.setAttribute('aria-expanded',!group.hidden)
+          if (group.hidden) expanded.delete(item.relative)
+          else expanded.add(item.relative)
           if (!group.hidden && !group.childElementCount) await populate(item,group,source)
         })
       } else {
         row.dataset.file=item.relative
-        row.onclick=run(()=>openFile(item,source))
+        row.onclick=run(()=>{if (!writing) return openFile(item,source)})
       }
     }
     container.replaceChildren(content)
     markFile()
+    await Promise.all(reopen.map(reload=>reload().catch(error)))
   }
   function display(source) {
     marked=null
-    if (source!==root) opened=new WeakMap()
+    if (source!==root) {
+      opened=new WeakMap()
+      expanded=new Set()
+    }
     root=source
     tree.hidden=heading.hidden=!source
     choose.hidden=!!source
@@ -269,6 +357,7 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
     return populate(source,tree,source)
   }
   async function pick() {
+    if (writing || busy()) return
     if (desktop) {
       const result=await native('open_workspace')
       if (result) return display({id:result[0],name:result[1],relative:''})
@@ -298,12 +387,13 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
   }
   refresh.onclick=run(()=>display(root))
   quit.onclick=run(()=>{
+    if (writing) return
     const id=root.id
     display(null)
     if (desktop) return native('close_workspace',{id})
   })
   document.addEventListener('keydown',run(event=>{
-    if (event.isComposing || event.defaultPrevented || event.altKey || document.querySelector('#dialog').open) return
+    if (event.isComposing || event.defaultPrevented || event.altKey || document.querySelector('dialog[open]')) return
     if (!(event.metaKey || event.ctrlKey)) return
     if (event.shiftKey && event.code==='KeyO') {
       event.preventDefault()
@@ -320,5 +410,5 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
       return activate(tabs[(i+tabs.length)%tabs.length])
     }
   }),true)
-  return {sync,status,pick}
+  return {sync,status,pick,busy:()=>writing}
 }

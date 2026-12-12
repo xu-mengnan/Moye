@@ -13,7 +13,7 @@ A lightweight, local-first Markdown editor with a Chinese interface. Edit the li
 
 [Try Moye online](https://xu-mengnan.github.io/Moye/editor/) · [Website](https://xu-mengnan.github.io/Moye/) · [Releases](https://github.com/xu-mengnan/Moye/releases/latest) · [简体中文](README.md)
 
-![Moye displaying code, a flowchart and math](site/tech.png)
+![Moye displaying code, a flowchart and math](docs/images/tech.png)
 
 ## Download
 
@@ -27,6 +27,10 @@ The Windows binary is unsigned. The macOS app is ad hoc signed and has not been 
 
 ## Writing with Moye
 
+- Click any cell in live mode to edit a Markdown table. Insert or remove rows and columns, set alignment and paste tab-separated data.
+- On desktop, use the folder tree to create, rename and move documents or directories. Relative links are not rewritten. Browser users can create entries with a writable directory handle.
+- Collapse sections with the arrows beside headings. Saving, printing and exporting always include the full text.
+- Type `/` at the beginning of a line to find templates. New syntax includes a table of contents, footnotes, highlights, superscripts, subscripts, front matter and GitHub alerts.
 - Open a folder or individual UTF-8 files. Switch tabs, browse the outline, edit Markdown, toggle tasks, search, replace and enter focus mode.
 - Copy highlighted code, typeset math with KaTeX and preview common Mermaid syntax using beautiful-mermaid. Some diagrams are unsupported.
 - On desktop, pasted images go into a sibling `.assets` directory by default. New drafts embed images until first save. Move the image folder with the document. The browser edition embeds inserted images.
@@ -38,6 +42,6 @@ The Windows binary is unsigned. The macOS app is ad hoc signed and has not been 
 
 Use Node.js 24. Run `npm ci`, `npm test`, then `npm run build`. To test in a disposable browser, run `npx playwright install chromium` and `npm run test:browser`. Run `npm run site` to stage the website in `output/pages/`.
 
-Native builds use Tauri 2 and Rust. Run `./desktop/build.ps1` with MSVC and the Windows SDK or `bash desktop/build-macos.sh` with Xcode tools. [Build guide](desktop/README.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Report a problem](https://github.com/xu-mengnan/Moye/issues/new/choose)
+Native builds use Tauri 2 and Rust. Run `./desktop/build.ps1` with MSVC and the Windows SDK or `bash desktop/build-macos.sh` with Xcode tools. [User guide (Chinese)](docs/usage.md) · [Build guide](desktop/README.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](docs/roadmap.md) · [Privacy](docs/privacy.md) · [Security](SECURITY.md) · [Report a problem](https://github.com/xu-mengnan/Moye/issues/new/choose)
 
 Released under the [MIT License](LICENSE). Third-party notices are available in the editor and in the desktop packages.
