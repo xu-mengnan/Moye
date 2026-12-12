@@ -2,9 +2,10 @@
 //! No directory or output filename is accepted from the WebView.
 use crate::files;
 use base64::{engine::general_purpose::STANDARD, Engine};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs,
     io::{ErrorKind, Write},
     path::Path,
@@ -12,6 +13,7 @@ use std::{
 use tempfile::NamedTempFile;
 
 const MAX: usize = 4 * 1024 * 1024;
+const MAX_COPY: usize = 16 * 1024 * 1024;
 const BAD_IMAGE: &str = "图片格式或内容不受支持";
 const BAD_DIR: &str = "无法安全使用文档的图片目录";
 
@@ -22,7 +24,13 @@ pub struct Saved {
     pub replacements: Vec<Option<String>>,
 }
 
-fn decode(data: &str) -> Result<(&'static str, Vec<u8>), String> {
+#[derive(Deserialize)]
+pub struct CopySpan {
+    span: [usize; 2],
+    relative: String,
+}
+
+fn decode(data: &str, limit: usize) -> Result<(&'static str, Vec<u8>), String> {
     let (prefix, payload) = data.split_once(',').ok_or(BAD_IMAGE)?;
     let ext = match prefix {
         "data:image/png;base64" => "png",
@@ -32,11 +40,11 @@ fn decode(data: &str) -> Result<(&'static str, Vec<u8>), String> {
         "data:image/avif;base64" => "avif",
         _ => return Err(BAD_IMAGE.into()),
     };
-    if payload.len() > MAX.div_ceil(3) * 4 {
-        return Err("图片超过 4 MiB".into());
+    if payload.len() > limit.div_ceil(3) * 4 {
+        return Err(format!("图片超过 {} MiB", limit / 1024 / 1024));
     }
     let bytes = STANDARD.decode(payload).map_err(|_| BAD_IMAGE)?;
-    if bytes.len() > MAX || files::raster(ext, &bytes).is_none() {
+    if bytes.len() > limit || files::raster(ext, &bytes).is_none() {
         return Err(BAD_IMAGE.into());
     }
     Ok((ext, bytes))
@@ -70,10 +78,14 @@ fn url_component(name: &str) -> String {
 }
 
 pub fn store(document: &Path, data: &str) -> Result<String, String> {
+    store_with_limit(document, data, MAX)
+}
+
+fn store_with_limit(document: &Path, data: &str, limit: usize) -> Result<String, String> {
     if !document.is_absolute() || !files::local(document) || !files::allowed(document) {
         return Err(BAD_DIR.into());
     }
-    let (ext, bytes) = decode(data)?;
+    let (ext, bytes) = decode(data, limit)?;
     let stem = document
         .file_stem()
         .and_then(|s| s.to_str())
@@ -130,8 +142,10 @@ pub fn save_new(
     text: &str,
     version: Option<&str>,
     spans: &[[usize; 2]],
+    source: Option<&Path>,
+    copies: &[CopySpan],
 ) -> Result<Saved, String> {
-    if spans.is_empty() {
+    if spans.is_empty() && copies.is_empty() {
         return Ok(Saved {
             doc: files::save(document, text, version)?,
             replacements: vec![],
@@ -140,11 +154,36 @@ pub fn save_new(
     let mut output = String::new();
     let mut cursor = 0;
     let mut replacements = Vec::new();
-    for &[start, end] in spans {
+    let mut jobs: Vec<_> = spans.iter().map(|&s| (s, None)).collect();
+    jobs.extend(
+        copies
+            .iter()
+            .map(|item| (item.span, Some(item.relative.as_str()))),
+    );
+    jobs.sort_unstable_by_key(|(span, _)| span[0]);
+    let mut copied = HashMap::new();
+    for ([start, end], relative) in jobs {
         let invalid = "图片位置发生变化，请重新保存";
         output.push_str(text.get(cursor..start).ok_or(invalid)?);
         let data = text.get(start..end).ok_or(invalid)?;
-        let url = store(document, data).ok();
+        // Never silently save a broken relative link. Users may explicitly
+        // opt out of copying or repair the missing file and retry.
+        let url = if let Some(relative) = relative {
+            let source = source.ok_or("原文档不可用，请重新打开或取消复制图片")?;
+            if source.parent() == document.parent() {
+                Some(data.to_owned())
+            } else {
+                if !copied.contains_key(relative) {
+                    let url = files::image(source, relative)
+                        .and_then(|data| store_with_limit(document, &data, MAX_COPY))
+                        .map_err(|err| format!("未保存文档，无法复制「{relative}」：{err}"))?;
+                    copied.insert(relative, url);
+                }
+                copied.get(relative).cloned()
+            }
+        } else {
+            store(document, data).ok()
+        };
         output.push_str(url.as_deref().unwrap_or(data));
         replacements.push(url);
         cursor = end;
@@ -154,6 +193,19 @@ pub fn save_new(
         doc: files::save(document, &output, version)?,
         replacements,
     })
+}
+
+// Only write an explicitly granted document and compare its disk version
+// immediately before replacement. Do not add unopened files to recents.
+#[tauri::command]
+pub async fn save_rebased(
+    session: tauri::State<'_, crate::Session>,
+    path: String,
+    version: String,
+    text: String,
+) -> Result<files::Document, String> {
+    session.check(&path)?;
+    files::save(Path::new(&path), &text, Some(&version))
 }
 
 #[cfg(test)]
@@ -188,12 +240,77 @@ mod tests {
             let i = text.rfind(url).unwrap();
             [i, i + url.len()]
         };
-        let saved = save_new(&doc, &text, None, &[span(PNG), span(bad)]).unwrap();
+        let saved = save_new(&doc, &text, None, &[span(PNG), span(bad)], None, &[]).unwrap();
         let url = saved.replacements[0].as_ref().unwrap();
         assert!(saved.replacements[1].is_none());
         let expected = format!("\u{feff}示例 {PNG}\r\n![图]({url})\r\n![坏]({bad})");
         assert_eq!(fs::read_to_string(&doc).unwrap(), expected);
         assert_eq!(files::read(&doc).unwrap().version, saved.doc.version);
+    }
+
+    #[test]
+    fn save_as_copies_only_referenced_images_across_folders() {
+        let root = tempdir().unwrap();
+        let source = root.path().join("稿件.md");
+        let folder = root.path().join("发布");
+        fs::create_dir(&folder).unwrap();
+        let dest = folder.join("新 稿.md");
+        let old = root.path().join("图 #1.png");
+        let bytes = STANDARD.decode("iVBORw0KGgo=").unwrap();
+        fs::write(&old, &bytes).unwrap();
+        let url = "./图%20%231.png";
+        let text = format!("\u{feff}笔记\r\n![图]({url}?v=1) ![图]({url})");
+        fs::write(&source, &text).unwrap();
+        let copies: Vec<_> = text
+            .match_indices(url)
+            .map(|(index, _)| CopySpan {
+                span: [index, index + url.len()],
+                relative: "./图 #1.png".into(),
+            })
+            .collect();
+        let saved = save_new(&dest, &text, None, &[], Some(&source), &copies).unwrap();
+        let copied = saved.replacements[0].as_deref().unwrap();
+        assert!(copied.starts_with("./新%20稿.assets/image-"));
+        assert_eq!(saved.doc.text, text.replace(url, copied));
+        assert_eq!(fs::read_to_string(&source).unwrap(), text);
+        assert_eq!(fs::read(&old).unwrap(), bytes);
+        assert_eq!(
+            files::image(&dest, &copied.replace("%20", " ")).unwrap(),
+            PNG
+        );
+        assert_eq!(
+            fs::read_dir(folder.join("新 稿.assets")).unwrap().count(),
+            1
+        );
+        let sibling = root.path().join("同目录.md");
+        assert_eq!(
+            save_new(&sibling, &text, None, &[], Some(&source), &copies)
+                .unwrap()
+                .doc
+                .text,
+            text
+        );
+        assert!(!root.path().join("同目录.assets").exists());
+    }
+
+    #[test]
+    fn copy_failure_does_not_replace_destination() {
+        let root = tempdir().unwrap();
+        let source = root.path().join("稿件.md");
+        let folder = root.path().join("发布");
+        fs::create_dir(&folder).unwrap();
+        let dest = folder.join("原稿.md");
+        fs::write(&dest, "未修改").unwrap();
+        let text = "![](x.png)";
+        let version = files::read(&dest).unwrap().version;
+        for bad in ["x.png", "https://example.com/1.jpg", "C:/1.jpg", "文档.txt"] {
+            let copies = [CopySpan {
+                span: [4, 9],
+                relative: bad.to_owned(),
+            }];
+            assert!(save_new(&dest, text, Some(&version), &[], Some(&source), &copies).is_err());
+            assert_eq!(fs::read_to_string(&dest).unwrap(), "未修改");
+        }
     }
 
     #[test]

@@ -62,6 +62,7 @@ export async function library(onConflict, onState) {
       const {name, id, text, rev, edited, eol, bom} = doc
       const row = {id, name, text, rev:rev+1, edited, eol, bom, imageBase:doc.imageBase, artwork:doc.artwork,
         photoRefs:doc.photoRefs, changedDraft:doc.handle ? text!==doc.disk : doc.changedDraft, relativePath:doc.relativePath}
+      if (doc.handle && text!==doc.disk && doc.disk!=null) row.disk=doc.disk
       if (doc.path) {
         const dirty = doc.loaded ? text!==doc.disk : !!doc.dirty
         Object.assign(row,{path:doc.path, version:doc.version, dirty})

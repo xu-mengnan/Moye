@@ -3,7 +3,8 @@ import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view
 import { syntaxTree } from '@codemirror/language'
 import { frontMatterLines, alertType, tocPattern } from './blocks.js'
 import { formula } from './math.js'
-import { copyCode, highlightRanges, languageName } from './syntax.js'
+import { highlightRanges, languageName } from './syntax.js'
+import { parseLocalLink } from './links.js'
 import { paintDiagrams } from './diagrams.js'
 import { Table } from './table.js'
 
@@ -116,20 +117,6 @@ class SymbolWidget extends WidgetType {
   ignoreEvent() { return false }
 }
 
-class Copy extends WidgetType {
-  constructor(code) { super(); this.code = code }
-  eq(other) { return this.code === other.code }
-  toDOM() {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'copy-code'
-    button.textContent = '复制代码'
-    button.addEventListener('mousedown', event => event.preventDefault())
-    button.addEventListener('click', () => copyCode(button, this.code))
-    return button
-  }
-}
-
 class Preview extends WidgetType {
   constructor(md, render, block) { super(); Object.assign(this, {md, render, block}) }
   eq(other) { return this.md === other.md && this.block === other.block }
@@ -217,7 +204,9 @@ function decorate(state, first, last, render, imageSrc) {
   }
   function link(a, b, url) {
     const target = externalUrl(url)
-    mark(a, b, 'live-link', target ? { 'data-live-link': target, title: 'Ctrl / ⌘ + 单击打开链接' } : {})
+    const title = 'Ctrl / ⌘ + 单击打开链接'
+    mark(a, b, 'live-link', target ? { 'data-live-link': target, title }
+      : parseLocalLink(url) ? { 'data-live-local-link': url, title } : {})
   }
   function lines(a, b, cls) {
     const begin = doc.lineAt(a).number, end = doc.lineAt(b).number
@@ -297,16 +286,19 @@ function decorate(state, first, last, render, imageSrc) {
           hide(a, b, new Preview(text(node), render, true), true)
           return false
         }
-        if (body) {
-          const code = text(body)
-          highlightRanges(code, lang, (left, right, cls) => mark(body.from + left, body.from + right, cls))
-          ranges.push(Decoration.widget({widget:new Copy(code), side:1}).range(start.to))
+        if (body && b-a<65000) {
+          for (const part of node.node.getChildren('CodeText')) {
+            highlightRanges(text(part), lang, (left, right, cls) => mark(part.from + left, part.from + right, cls))
+          }
         }
         for (let n = node.node.firstChild; n; n = n.nextSibling) {
           if (n.name === 'CodeMark') {
             line(doc.lineAt(n.from).from, 'live-fence-edge')
             hide(n.from, n.to)
-          } else if (n.name === 'CodeInfo') mark(n.from, n.to, 'live-language')
+          } else if (n.name === 'CodeInfo') {
+            mark(n.from, n.to, 'live-language')
+            hide(n.from, n.from + text(n).split(/\s/,1)[0].length)
+          }
         }
       }
       return false
@@ -430,8 +422,12 @@ export function livePreview(render, imageSrc) {
     EditorView.domEventHandlers({
       mousedown(event) {
         if (event.button !== 0 || !(event.metaKey || event.ctrlKey)) return false
-        const link = event.target.closest('[data-live-link]')
+        const link = event.target.closest('[data-live-link],[data-live-local-link]')
         if (!link) return false
+        if (link.dataset.liveLocalLink) {
+          link.dispatchEvent(new CustomEvent('moye-open-local-link', {bubbles:true,detail:link.dataset.liveLocalLink}))
+          return true
+        }
         const url = externalUrl(link.dataset.liveLink)
         if (url) window.open(url, '_blank', 'noopener,noreferrer')
         return true

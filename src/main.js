@@ -6,7 +6,12 @@ import { markdownTools, fileName, coverURI, escapeHtml as esc, imageData, webIma
 import { openFiles, importFile, saveFile, exportPage, photoData, mountain, portable } from './files.js'
 import { desktop, native, parseNative, pathKey, pendingEdits, documentImages, recentDocuments } from './native.js'
 import { versionArchive, needsSave } from './history.js'
-import { insertPhoto, saveWithAssets } from './assets.js'
+import { insertPhoto, saveWithAssets, retryImages, confirmImages } from './assets.js'
+import { repairMovedImages } from './asset-moves.js'
+import { parseLocalLink, findHeading, siblingPath } from './links.js'
+import { captureView, storeView, readView, restoreSelection, forgetView } from './view-state.js'
+import { trackExternal } from './external.js'
+import { EditorView } from '@codemirror/view'
 import { createWorkspace } from './workspace.js'
 import { bindCopy } from './syntax.js'
 import { relocationPlan } from './relocation.js'
@@ -17,7 +22,7 @@ const app = $('#app'), reader = $('#reader'), article = $('#reader article')
 const narrow = matchMedia('(max-width:900px)')
 const archive=versionArchive()
 const checkpoints=new Map()
-let workspace
+let workspace,external,viewTimer
 const prefs = {images:'folder', history:true, font:'sans',width:'792',zoom:100,remote:false,dark:false, ...preferences('settings',{})}
 function imageSrc(url) {
   if (url === coverURI) return mountain
@@ -52,12 +57,13 @@ function updateStatus() {
   const el = $('.save-state')
   const onDisk = (current.path || current.handle) && current.disk===current.text
   const modified = needsSave(current)
-  const note = failed ? '草稿保存失败' : onDisk ? '已保存到文件' : state==='saving' ? '暂存中…' : (current.path || current.handle) ? '未写入文件' : '仅本地草稿'
+  const outside=current.external && (current.external.error?'文件不可用':'外部已修改')
+  const note = failed ? '草稿保存失败' : outside || (onDisk ? '已保存到文件' : state==='saving' ? '暂存中…' : (current.path || current.handle) ? '未写入文件' : '仅本地草稿')
   el.innerHTML = icon(failed?'close':state==='saving'?'clock':'ok') + note
   el.setAttribute('aria-label',note)
-  el.dataset.brief=failed?'失败':onDisk?'已保存':state==='saving'?'暂存中':(current.path||current.handle)?'未保存':'草稿'
-  el.title = failed ? '请立即保存到文件' : onDisk ? (current.path || '当前内容已写入磁盘') : '本地草稿仅供恢复，点击保存写入文件'
-  el.classList.toggle('warn',failed || modified)
+  el.dataset.brief=failed?'失败':outside?'待检查':onDisk?'已保存':state==='saving'?'暂存中':(current.path||current.handle)?'未保存':'草稿'
+  el.title = failed ? '请立即保存到文件' : outside ? '可在更多操作中检查外部修改' : onDisk ? (current.path || '当前内容已写入磁盘') : '本地草稿仅供恢复，点击保存写入文件'
+  el.classList.toggle('warn',failed || modified || !!outside)
   if (failed) toast('无法保存本地草稿，请立即保存到文件')
   const title = (modified ? '● ' : '') + current.name + ' · 墨页'
   if (lastCaption!==title) {
@@ -86,6 +92,7 @@ function list() {
 
 function position() {
   if (!editor) return
+  scheduleView()
   const {line,col,length,heading,undo,redo} = editor.info()
   $('#position').textContent = length ? '已选 '+length+' 个字符' : '行 '+line+'，列 '+col
   $('#heading span').textContent = heading ? '标题 '+heading : '正文'
@@ -135,6 +142,7 @@ function changed(text) {
   }
   if (!current.path && !current.handle) current.changedDraft=true
   current.text = text
+  current.closedBlocks?.clear()
   store.schedule(current)
   clearTimeout(analysisTimer)
   analysisTimer = setTimeout(refresh,text.length > 150000 ? 430 : 130)
@@ -145,6 +153,10 @@ function setMode(next, changedDoc=false) {
   const old = mode, scroller = editor.view.scrollDOM
   const prev = old==='read' ? reader : scroller
   const ratio = prev.scrollTop/Math.max(1,prev.scrollHeight-prev.clientHeight)
+  if (!changedDoc) {
+    if (old==='read') current.readTop=reader.scrollTop
+    else current.top=scroller.scrollTop
+  }
   mode = next
   if (next!=='read') lastMode = next
   app.dataset.mode = mode
@@ -183,19 +195,41 @@ function redrawImages() {
 function closeTable() {
   document.querySelector('#table-editor[open]')?.close()
 }
+function persistView() {
+  clearTimeout(viewTimer)
+  if (current) storeView(current,editor.view,reader,mode)
+}
+function scheduleView() {
+  clearTimeout(viewTimer)
+  viewTimer=setTimeout(persistView,300)
+}
+function restoreScroll(data) {
+  const token=++rendering
+  const el=mode==='read'?reader:editor.view.scrollDOM
+  const top=(mode==='read'?data.readTop:data.top) || 0
+  const restore=()=>{if (token===rendering) el.scrollTop=top}
+  restore()
+  requestAnimationFrame(()=>{restore();requestAnimationFrame(restore)})
+}
 function show(doc, focus=false) {
   if (doc!==current) {
     closeTable()
     if (current) {
       finishCheckpoint(current)
-      current.readTop = reader.scrollTop
+      persistView()
       editor.saveView(current)
       store.flushAll()
     }
+    const saved=!doc.state && readView(doc)
+    if (!current && ['source','live','read'].includes(saved?.mode)) mode=saved.mode
     current = doc
     remember('active',current.id)
     editor.load(doc,mode)
     setMode(mode,true)
+    if (saved) restoreSelection(editor.view,saved,true)
+    restoreScroll(doc)
+    external?.paint()
+    external?.poll()
   }
   list()
   $('#doclist .active')?.scrollIntoView({block:'nearest'})
@@ -219,14 +253,16 @@ function attach(doc) {
   })
 }
 function detach(doc) {
+  external?.reset(doc)
   doc.changedDraft=true
   doc.imageBase=doc.path
   doc.path=doc.version=doc.disk=doc.handle=null
   doc.name=doc.name.replace(/(\.[^.]+)$/,'（恢复副本）$1')
   store.schedule(doc)
 }
-async function moved(from,to,directory) {
+async function moved(from,to,directory,scope) {
   const plan=relocationPlan(docs,from,to,directory)
+  let repaint=plan.moved.some(item=>item.doc===current)
   const writes=[]
   for (const doc of plan.displaced) {
     if (doc.loaded || pendingEdits(doc)) {
@@ -240,11 +276,23 @@ async function moved(from,to,directory) {
   }
   for (const {doc,changes} of plan.moved) {
     Object.assign(doc,changes)
+    external.reset(doc)
     if (doc.loaded || doc.images) attach(doc)
     writes.push(store.flush(doc))
   }
+  await repairMovedImages({docs,from,to,directory,scope,modal,toast,apply(doc,changes,text){
+    if (doc===current) {
+      editor.view.dispatch({changes})
+      repaint=true
+    }
+    else {
+      if (doc.state) doc.state=doc.state.update({changes}).state
+      doc.text=text
+    }
+    writes.push(store.flush(doc))
+  }}).catch(error)
   list()
-  if (plan.moved.some(item=>item.doc===current)) redrawImages()
+  if (repaint) redrawImages()
   if ((await Promise.all(writes)).includes(false))
     toast('文件已经移动，但本地草稿记录更新失败，请将修改保存到文件')
   else if (plan.displaced.some(doc=>doc.changedDraft))
@@ -262,8 +310,9 @@ async function activate(doc) {
 async function loadNative(path) {
   const match=p=>docs.find(d=>d.path && pathKey(d.path)===pathKey(p))
   let doc=match(path)
-  if (doc?.loaded && (pendingEdits(doc) || doc.writing)) {
+  if (doc?.loaded) {
     show(doc)
+    external?.poll()
     return true
   }
   try {
@@ -282,7 +331,7 @@ async function loadNative(path) {
       show(doc)
       return true
     }
-    if (doc===current && doc) current=null
+    if (doc===current && doc) {persistView();current=null}
     doc ||= draft(data.name)
     Object.assign(doc,data,{state:null,top:0,readTop:0})
     attach(doc)
@@ -314,9 +363,11 @@ function queueOpen(paths) {
 
 async function requestClose() {
   if (closing || !ready) return
+  persistView()
   if (workspace?.busy()) return toast('正在整理文件，请稍后再退出')
   closeTable()
   if ($('#dialog').open) {$('#dialog').close();return}
+  if (document.querySelector('dialog[open]')) {document.querySelector('dialog[open]').close();return}
   if (docs.some(d=>d.writing)) return toast('正在保存，请稍候再退出')
   closing=true
   try {
@@ -389,6 +440,100 @@ function jump(line) {
   if (narrow.matches) app.classList.add('no-side')
 }
 
+const backward=[],forward=[]
+function locationNow() {
+  return {doc:current,...captureView(current,editor.view,reader,mode)}
+}
+function updateTravel() {
+  $('#travel').hidden=!(backward.length || forward.length)
+  $('[data-action=back]').disabled=!backward.length
+  $('[data-action=forward]').disabled=!forward.length
+}
+function recordLocation(place=locationNow()) {
+  backward.push(place)
+  if (backward.length>100) backward.shift()
+  forward.length=0
+  updateTravel()
+}
+async function travel(back) {
+  const stack=back?backward:forward, here=locationNow()
+  const destination=back?forward:backward
+  while (stack.length) {
+    const target=stack.pop()
+    if (!docs.includes(target.doc) || !await activate(target.doc)) continue
+    destination.push(here)
+    setMode(target.mode)
+    restoreSelection(editor.view,target)
+    restoreScroll(target)
+    break
+  }
+  updateTravel()
+}
+
+function locate({line,column,length,query}) {
+  if (mode==='read') setMode(lastMode)
+  const {view}=editor
+  const row=line<=view.state.doc.lines && view.state.doc.line(line)
+  const anchor=row && row.from+column-1
+  if (!row || view.state.sliceDoc(anchor,anchor+length)!==query)
+    return toast('文稿已有变化，请重新搜索')
+  rendering++
+  view.focus()
+  view.dispatch({selection:{anchor,head:anchor+length},effects:EditorView.scrollIntoView(anchor,{y:'center'})})
+}
+
+async function chooseTarget(path) {
+  const name=path.split('/').at(-1)
+  if (!await modal('选择链接的目标文档','<p>当前文件夹未授权访问「'+esc(path)+'」。请手动选择「'+esc(name)+'」，或打开包含两篇笔记的文件夹。</p>','选择文件')) return
+  if (desktop) {
+    const files=await native('open_dialog')
+    if (!files.length) return
+    const match=files.find(file=>file.split(/[\\/]/).at(-1).toLowerCase()===name.toLowerCase())
+    if (!match) throw Error('文件名与链接目标不符')
+    if (await loadNative(match)) return current
+  } else {
+    const picker=document.createElement('input')
+    picker.type='file'
+    picker.accept=$('#openFile').accept
+    const file=await new Promise(resolve=>{
+      picker.onchange=()=>resolve(picker.files[0])
+      picker.oncancel=()=>resolve()
+      picker.click()
+    })
+    if (!file) return
+    if (file.name!==name) throw Error('文件名与链接目标不符')
+    await receive(file)
+    return current
+  }
+}
+
+async function openDocumentLink(url) {
+  const parsed=parseLocalLink(url)
+  if (!parsed) return toast('无效的本地文档链接')
+  const {path,anchor}=parsed, here=locationNow()
+  if (path) {
+    try { await workspace.openRelative(current,path) }
+    catch (err) {
+      if (err.code!=='WORKSPACE_REQUIRED') throw err
+      const sibling=siblingPath(current.path,path)
+      const known=sibling && docs.find(d=>pathKey(d.path)===pathKey(sibling))
+      if (known ? !await activate(known) : !await chooseTarget(path)) return
+    }
+  }
+  refresh()
+  const heading=anchor && findHeading(headings,anchor)
+  const element=mode==='read' && anchor && document.getElementById(anchor)
+  if (anchor && !heading && (!element || !article.contains(element))) {
+    if (path) recordLocation(here)
+    return toast('没有找到章节「'+anchor+'」')
+  }
+  recordLocation(here)
+  if (element && article.contains(element)) {
+    rendering++
+    revealInReader(article,element)?.scrollIntoView()
+  } else jump(heading?.line || 1)
+}
+
 async function rename(doc) {
   if (doc.path) {
     const result=await modal('文档位置','<p>'+esc(doc.path)+'</p><small>另存后会切换到新文件，原文件保留。</small>','另存为…')
@@ -411,12 +556,17 @@ async function removeDoc(doc) {
   const verb=doc.path?'移除最近记录':'移除草稿'
   if (!await modal(verb,'<p>确定移除「'+esc(doc.name)+'」吗？尚未保存到文件的修改会丢失。本条记录的历史版本将清除，磁盘上的文件会保留。</p>',verb,true)) return
   if (!await store.flush(doc,true)) return toast('移除失败，请确认草稿未在其他窗口中修改')
+  forgetView(doc.id)
   if (doc.path) await native('forget',{path:doc.path})
   clearTimeout(checkpoints.get(doc))
   checkpoints.delete(doc)
   await archive.clear(doc.id).catch(()=>toast('未能清除本地历史，请检查浏览器存储'))
   doc.images?.dispose()
   docs.splice(docs.indexOf(doc),1)
+  for (const stack of [backward,forward]) {
+    for (let i=stack.length-1;i>=0;i--) if (stack[i].doc===doc) stack.splice(i,1)
+  }
+  updateTravel()
   if (doc===current) {
     current = null
     if (docs.length) await activate(docs[0])
@@ -428,14 +578,11 @@ async function receive(file,handle,relativePath) {
   const doc = await importFile(file,handle)
   doc.relativePath=relativePath
   for (const other of docs) {
-    if (handle && other.handle && await handle.isSameEntry(other.handle)) {
-      if (other.text !== doc.text && other.text !== other.disk) {
-        show(other)
-        toast('已切换到当前草稿。请先保存修改，再重新打开文件')
-        return
-      }
-      if (other.text===doc.text) { show(other);return }
-      other.handle = null
+    if (handle && other.handle && (handle===other.handle || await handle.isSameEntry?.(other.handle))) {
+      if (relativePath) other.relativePath=relativePath
+      show(other)
+      await external.poll()
+      return
     }
     if (relativePath && other.relativePath!==relativePath) continue
     if (!other.handle && other.name===doc.name && other.text===doc.text) {
@@ -447,16 +594,44 @@ async function receive(file,handle,relativePath) {
   create(doc)
   if (!handle) toast('已导入草稿，保存时将选择位置或下载副本')
 }
+async function applyExternal(doc,data,text) {
+  const before=doc.text
+  if (doc!==current) show(doc)
+  if (before!==text && needsSave(doc)) {
+    const copy=draft(doc.name.replace(/(\.[^.]+)$/,'（合并前）$1'),before)
+    copy.imageBase=doc.path
+    copy.photoRefs=doc.photoRefs
+    copy.changedDraft=true
+    if (!await store.flush(copy)) throw Error('无法保存合并前草稿，已停止合并')
+    docs.unshift(copy)
+    if (doc!==current || before!==doc.text) throw Error('编辑内容已变化，请重新对比')
+  }
+  const {text:disk,...base}=data
+  checkpoint(doc,before,'外部更新前')
+  checkpoint(doc,disk,'磁盘版本')
+  Object.assign(doc,base,{disk})
+  if (doc.path) attach(doc)
+  if (before!==text) {
+    const caret=Math.min(editor.view.state.selection.main.head,text.length)
+    editor.replace(text,caret,caret,0,before.length)
+    refresh()
+  }
+  if (mode==='read' || doc.path) redrawImages()
+  store.schedule(doc)
+  list()
+  toast(doc.text===disk?'已重新加载磁盘版本':'合并结果已放入编辑区，请检查后保存')
+}
 async function save(as,doc=current) {
   if (workspace?.busy()) return toast('正在整理文件，请稍后再保存')
   if (doc.writing) return
   doc.writing = true
   const prior=doc.disk, snapshot=doc.text
   try {
-    const conflict = () => modal('原文件已更新或移走','<p>「'+esc(doc.name)+'」在打开后发生了变化。请另存到新位置，保留两份内容。</p>','另存为')
+    const conflict = () => external.resolve(doc,true)
     if (desktop) {
-      const result=await saveWithAssets(doc,as,portable,conflict,prefs.images)
+      const result=await saveWithAssets(doc,as,portable,conflict,prefs.images,native,modal)
       if (!result) return false
+      external.reset(doc)
       const old=doc.path
       const same=docs.find(d=>d!==doc && pathKey(d.path)===pathKey(result.path))
       if (same) {
@@ -490,6 +665,7 @@ async function save(as,doc=current) {
     }
     const result = await saveFile(doc,as,conflict)
     if (result) {
+      if (doc.handle) external.reset(doc)
       if(prior!=null && prior!==doc.text) checkpoint(doc,prior,'保存前')
       checkpoint(doc,doc.handle?doc.disk:doc.text,doc.handle?'已保存':'下载副本')
       store.schedule(doc)
@@ -511,13 +687,20 @@ async function photo(file) {
 }
 async function insertLink() {
   const selection = editor.selected()
-  const url = webImage(selection)
+  const url = parseLocalLink(selection) ? selection : webImage(selection)
   const data = await modal('插入链接','<label>链接文字<input name="label" value="'+esc(url?'':selection)+'" placeholder="留空则使用网址"></label>'+
-    '<label>网址或文内锚点<input autofocus name="url" required value="'+esc(url)+'" placeholder="https://"></label>','插入')
+    '<label>网址、文档相对路径或文内锚点<input autofocus name="url" required value="'+esc(url)+'" placeholder="./笔记.md#章节"></label>','插入')
   if (!data?.url.trim()) return
   let dest = data.url.trim()
-  if (!/^(?:https?:\/\/|mailto:|#)/i.test(dest)) dest = 'https://'+dest
-  if (!webImage(dest) && !/^(mailto:|#)/i.test(dest)) return toast('链接格式有误')
+  const local=parseLocalLink(dest)
+  if (local) dest=dest.replaceAll('\\','/')
+  else {
+    if (!/^(?:https?:\/\/|mailto:)/i.test(dest)) {
+      if (/^(?:[./\\#]|[\w+-]+:)/.test(dest)) return toast('请选择相对路径或有效网址')
+      dest = 'https://'+dest
+    }
+    if (!webImage(dest) && !/^mailto:/i.test(dest)) return toast('链接格式有误')
+  }
   const label = (data.label || dest).replace(/[\[\]\\]/g,'\\$&')
   editor.replace('['+label+']('+dest.replace(/[\s()<>]/g,encode)+')')
   function encode(c) {return '%'+c.charCodeAt(0).toString(16)}
@@ -576,6 +759,11 @@ async function action(id,button) {
     return
   }
   switch (id) {
+    case 'back': case 'forward': return travel(id==='back')
+    case 'compare': return external.resolve(current)
+    case 'dismissChange': return external.dismiss()
+    case 'workspaceSearch': return workspace.search()
+    case 'retryImages': return retryImages(current,toast)
     case 'new': return fresh()
     case 'open': return desktop ? queueOpen(await native('open_dialog')) : openFiles($('#openFile'),receive)
     case 'save': case 'saveAs': return save(id==='saveAs')
@@ -583,7 +771,10 @@ async function action(id,button) {
       const copy = {...current, handle:null}
       return saveFile(copy,true,null,true).then(toast)
     }
-    case 'html': if (await exportPage(current,render)) toast(desktop?'已导出 HTML 文件':'已请求下载 HTML 文件');return
+    case 'html':
+      if (await confirmImages(current,modal,()=>current) && await exportPage(current,render))
+        toast(desktop?'已导出 HTML 文件':'已请求下载 HTML 文件')
+      return
     case 'attach': $('#directory').click();return
     case 'detach':
       current.images?.dispose()
@@ -591,7 +782,7 @@ async function action(id,button) {
       redrawImages()
       return toast('已取消文件夹关联，图片文件未修改')
     case 'print': {
-      if (printing) return
+      if (printing || !await confirmImages(current,modal,()=>current)) return
       const doc=current, text=doc.text
       printing=true
       try {
@@ -654,9 +845,12 @@ async function action(id,button) {
     case 'more':return popup(button,[
       ['saveAs','另存为…','save'],...(!desktop?[['download','下载 Markdown 副本','download']]:[]),
       ['html','导出 HTML','source'],['print','打印 / 导出 PDF','print'],null,
+      ...(current.path?[['retryImages','重新加载本地图片','image']]:[]),
+      ...(current.path || current.handle?[['compare','检查外部修改','file']]:[]),
       ...(!current.path ? [current.images ? ['detach','取消图片文件夹关联','folder'] : ['attach','关联图片文件夹…','folder']] : []),
       ['foldAll','折叠全部标题','sidebar'],['unfoldAll','展开全部标题','down'],null,
-      ['find','查找与替换','search'],['focus','专注模式','focus'],['keys','快捷键','keyboard'],
+      ['find','查找与替换','search'],['workspaceSearch','全局搜索','search',mod+'+Alt+F'],
+      ['focus','专注模式','focus'],['keys','快捷键','keyboard'],
       ['history','历史版本','clock'],['settings','设置','settings'],['licenses','开源许可','book']
     ],'right')
     case 'licenses':return modal('开源许可','<pre>'+esc($('#notices').textContent)+'</pre>')
@@ -672,8 +866,13 @@ async function action(id,button) {
   editor.format(id)
 }
 function listen() {
-  bindCopy(article)
+  bindCopy(article,()=>current)
   bindReaderFolding(article,()=>current)
+  editor.view.dom.addEventListener('moye-open-local-link',event=>openDocumentLink(event.detail).catch(error))
+  editor.view.scrollDOM.addEventListener('scroll',scheduleView,{passive:true})
+  app.addEventListener('click',scheduleView)
+  window.addEventListener('focus',()=>current?.images?.retry?.().catch(error))
+  window.addEventListener('pagehide',persistView)
   $('#filter').oninput = list
   $('#openFile').onchange = async e => {
     const files = Array.from(e.target.files)
@@ -719,8 +918,9 @@ function listen() {
     }
   },true)
   narrow.onchange = () => app.classList.toggle('no-side',narrow.matches)
-  document.addEventListener('visibilitychange',() => {if (document.hidden) store.flushAll()})
+  document.addEventListener('visibilitychange',() => {if (document.hidden) {persistView();store.flushAll()}})
   window.addEventListener('beforeunload',event => {
+    persistView()
     if (store.atRisk() || docs.some(d=>d.writing)) {
       store.flushAll()
       event.preventDefault()
@@ -731,6 +931,7 @@ function listen() {
   window.addEventListener('afterprint',() => {if(mode!=='read') article.replaceChildren()})
   reader.onscroll = () => {
     if (mode!=='read') return
+    scheduleView()
     let line=1
     for (const title of article.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
       if (!title.getClientRects().length) continue
@@ -740,10 +941,13 @@ function listen() {
     highlight(line)
   }
   reader.onclick = e => {
-    const link = e.target.closest('a[href^="#"]')
+    const link = e.target.closest('a[href^="#"],a[data-document]')
     if (!link) return
     e.preventDefault()
-    try {revealInReader(article,document.getElementById(decodeURIComponent(link.hash.slice(1))))?.scrollIntoView()} catch {}
+    openDocumentLink(link.dataset.document || link.getAttribute('href')).catch(error)
+  }
+  reader.onkeydown=e=>{
+    if (e.key==='Enter' && e.target.matches('a[data-document]')) {e.preventDefault();e.target.click()}
   }
 }
 
@@ -758,8 +962,11 @@ async function start() {
   },updateStatus)
   docs = store.docs
   initUI(action)
-  workspace=createWorkspace({docs,modal,moved,busy:()=>closing,active:()=>current,activate,queueOpen,receive,fresh,error,toast,flush:doc=>store.flush(doc)})
+  workspace=createWorkspace({docs,modal,moved,locate,recordLocation,checkExternal:()=>external.poll(),
+    busy:()=>closing,active:()=>current,activate,queueOpen,receive,fresh,error,toast,flush:doc=>store.flush(doc)})
   editor = createEditor($('#editor'),render,imageSrc,changed,position,refresh)
+  external=trackExternal({active:()=>current,blocked:()=>closing || workspace.busy(),modal,toast,status:updateStatus,
+    apply:applyExternal,saveCopy:doc=>save(true,doc)})
   listen()
   const active = preferences('active','')
   if (desktop) {
@@ -769,6 +976,7 @@ async function start() {
     if (paths.length) await queueOpen(paths)
     else if (!current) await activate(docs.find(d=>d.id===active) || docs[0])
   } else show(docs.find(d=>d.id===active) || docs[0])
+  workspace.restore().catch(error)
 }
 start().catch(err=>{
   error(err)

@@ -10,6 +10,7 @@ import { inlineLanguage } from './inline-marks.js'
 import { completionExtension, openCompletions } from './completions.js'
 import { headingEffects, headingFolding, foldEditor } from './folding.js'
 import { editTableAt } from './table.js'
+import { codeControls, codeNewline } from './code-blocks.js'
 
 const display = new Compartment()
 const phrases = {
@@ -30,9 +31,10 @@ export function createEditor(parent, render, imageSrc, changed, position, refres
     extensions:[
       history(), EditorView.lineWrapping, EditorState.tabSize.of(4),
       EditorView.contentAttributes.of({'aria-label':'Markdown 编辑区',autocorrect:'off',spellcheck:'false'}),
-      previewField, completionExtension, headingFolding(refresh),
+      previewField, completionExtension, headingFolding(refresh), codeControls,
       markdown({extensions:[GFM, mathLanguage, inlineLanguage], addKeymap:false, completeHTMLTags:false}),
       keymap.of([
+        {key:'Enter',run:codeNewline},
         {key:'Enter',run:insertNewlineContinueMarkupCommand({nonTightLists:false})},
         {key:'Backspace',run:deleteMarkupBackward},
         ...historyKeymap,...searchKeymap,indentWithTab,...defaultKeymap

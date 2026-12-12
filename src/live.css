@@ -93,7 +93,31 @@
 .moye-live .live-fence-edge:not(:has(.live-language, .live-md)) { line-height: .36 }
 .moye-live .live-language { color: var(--muted); font-size: .83em }
 .moye-live .live-fenced.live-first { min-height: 2.4em }
-.moye-live .live-fenced .copy-code { float: right; margin-top: -.15em }
+.cm-editor .cm-content .cm-line.code-header {
+  min-height: 30px; line-height: 24px; display: flow-root;
+}
+.cm-editor .cm-content .cm-line.code-header.live-first {
+  min-height: calc(30px + .66em); line-height: 24px;
+}
+.cm-editor .code-tools { float: right; margin-bottom: 4px }
+.cm-editor .code-tools .copy-code::before { content: attr(aria-label) }
+.cm-editor .code-tools .code-language { max-width: 112px; padding-inline: 4px }
+.cm-editor .cm-content .cm-line.code-header:has(.code-folded) { border-radius: 8px; padding-bottom: .4em }
+.cm-editor .code-folded {
+  vertical-align: middle; height: 20px; padding: 0 7px; margin-left: .4em;
+  color: var(--accent); background: var(--tint); font: 600 12px/1 var(--sans)
+}
+.cm-editor .code-folded::after { content: "•••"; letter-spacing: .1em }
+.cm-editor .cm-content > .cm-line[data-code-line] {
+  position: relative; padding-left: calc(var(--digits)*1ch + 3em);
+}
+.cm-editor .cm-content .cm-line[data-code-line]::before {
+  position: absolute; left: 1em; width: calc(var(--digits)*1ch + .5em);
+  text-align: right; line-height: inherit;
+}
+.cm-editor:not(.moye-live) .cm-content .cm-line[data-code-line]::before {
+  line-height: 2.04;
+}
 .moye-live .live-preview { cursor: text; white-space: normal }
 .moye-live .live-preview .diagram { margin: 0 }
 .moye-live .prose.live-table {

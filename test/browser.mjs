@@ -7,6 +7,10 @@ import foldingSmoke from './folding-browser.mjs'
 import markdownSmoke from './markdown-browser.mjs'
 import workspaceSmoke from './workspace-smoke.js'
 import smoke from './browser-smoke.js'
+import codeSmoke from './code-blocks-browser.mjs'
+import workspaceSearchSmoke from './workspace-search-browser.mjs'
+import assetSmoke from './asset-browser.mjs'
+import navigationSmoke from './navigation-browser.mjs'
 
 const browser=await chromium.launch({channel:process.env.MOYE_BROWSER || undefined})
 const url=new URL('../墨页.html',import.meta.url).href
@@ -77,6 +81,11 @@ try {
   assert.doesNotMatch(html,/<button\b|<script\b/)
   console.log('PASS code copy, math, diagram and offline HTML export')
   await markdownSmoke(await watch())
+  await codeSmoke(await watch())
+  await workspaceSearchSmoke(await watch())
+  console.log('PASS full-text search, hit selection and folder restoration')
+  await assetSmoke(await watch())
+  await navigationSmoke(await watch())
   await tableSmoke(await watch())
   console.log('PASS visual table editing')
   await foldingSmoke(await watch())

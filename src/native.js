@@ -48,25 +48,36 @@ export function relativeImage(url) {
 export function documentImages(path, refresh, send=native) {
   const cache=new Map(), pending=new Map()
   let disposed=false, timer
+  function request(relative) {
+    if (disposed || pending.has(relative)) return pending.get(relative)
+    const job=send('image',{path,relative}).catch(()=>'').then(data=>{
+      pending.delete(relative)
+      if (disposed) return
+      const before=cache.get(relative) || ''
+      cache.set(relative,data)
+      if (before!==data) {
+        clearTimeout(timer)
+        timer=setTimeout(refresh,40)
+      }
+    })
+    pending.set(relative,job)
+    return job
+  }
   function resolve(url) {
     const relative=relativeImage(url)
     if (!relative || disposed) return ''
-    if (!cache.has(relative) && !pending.has(relative)) {
-      const request=send('image',{path,relative}).catch(()=>'').then(data=>{
-        pending.delete(relative)
-        if (disposed) return
-        cache.set(relative,data)
-        if (data) {
-          clearTimeout(timer)
-          timer=setTimeout(refresh,40)
-        }
-      })
-      pending.set(relative,request)
-    }
+    if (!cache.has(relative)) request(relative)
     return cache.get(relative) || ''
   }
   return {
     resolve,
+    // Keep failed lookups quiet during rendering. Retry just those on focus,
+    // or recheck an explicit list (including stale successes) before export.
+    async retry(urls) {
+      const paths = urls ? new Set(urls.map(relativeImage).filter(Boolean))
+        : [...cache.keys()].filter(key=>!cache.get(key))
+      await Promise.all(Array.from(paths,request))
+    },
     async ready() {await Promise.all([...pending.values()])},
     dispose() {disposed=true;clearTimeout(timer);cache.clear()}
   }

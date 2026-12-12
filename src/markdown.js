@@ -4,6 +4,7 @@ import { installInlineMarks } from './inline-marks.js'
 import { installFootnotes } from './footnotes.js'
 import { installMath } from './math.js'
 import { installCode, exportDiagrams } from './syntax.js'
+import { parseLocalLink, headingId } from './links.js'
 
 export const coverURI = 'moye://mountains'
 export const imageData = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/]+=*$/i
@@ -40,7 +41,9 @@ export function markdownTools(imageSrc) {
       t.attrSet('rel', 'noopener noreferrer')
       t.attrSet('target', '_blank')
     } else if (!url.startsWith('#')) {
-      t.attrs = [['title', '仅支持网页、邮件或文内链接']]
+      if (parseLocalLink(url)?.path) {
+        if (!env.exporting) t.attrs = [['data-document',url],['role','link'],['tabindex','0'],['title','打开本地文档']]
+      } else t.attrs = [['title', '不支持此链接']]
     }
     return self.renderToken(tokens,i,options)
   }
@@ -52,7 +55,7 @@ export function markdownTools(imageSrc) {
       const t = tokens[i]
       if (t.type === 'heading_open') {
         const title = textOf(tokens[i+1]).trim() || '无标题'
-        const base = title.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s+/g, '-') || 'section'
+        const base = headingId(title)
         let id = base, n = 1
         while (ids.has(id)) id = base + '-' + n++
         ids.add(id)

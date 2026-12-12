@@ -74,8 +74,8 @@ export function showOperations(anchor,item,action,point) {
 }
 
 const note=directory=>directory
-  ? '目录和其中所有内容将一起变更，文档里的链接和图片路径不会自动改写。'
-  : '仅变更此文档，未保存的修改会保留。图片文件夹不会一起移动，文档内的链接和图片路径保持原样。'
+  ? '目录内所有内容将一起变更。随后检查当前文件夹树内的图片引用，最多检查 5000 个条目，经确认才会更新文档。'
+  : '只变更此文档，图片目录留在原处。跨目录移动后可确认更新图片路径，未保存的修改会保留。'
 
 export async function nameDialog(modal,item,rename,directory) {
   const title=rename?'重命名':directory?'新建文件夹':'新建文件'

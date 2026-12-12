@@ -81,6 +81,24 @@ aside footer button{font-size:13px;color:var(--text)}
 .topbar{border-bottom:1px solid var(--line);padding:0 23px 0 25px;gap:22px}
 .context,.save-state,.operations,.modes,.scale,#toolbar,#tools{display:flex;align-items:center}
 .context{min-width:0;gap:11px;flex:1}
+#travel{display:flex;flex:none;gap:1px}
+#travel .icon-btn{width:26px;color:var(--muted)}
+[data-document]{cursor:pointer}
+#disk-change{padding:5px 18px;background:var(--wash);color:var(--text);font-size:13px;display:flex;align-items:center;gap:6px;flex:none;border-bottom:1px solid var(--line)}
+#disk-change span{margin-right:auto}
+#disk-change button{color:var(--accent);font-weight:550}
+#dialog:has(#comparison){width:min(860px,94vw)}
+#comparison{max-height:48vh;overflow:auto;scrollbar-gutter:stable}
+#comparison section{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#comparison label{grid-column:1/-1;cursor:pointer;color:var(--text);margin:10px 0 0}
+#comparison pre{min-width:0;margin:0;background:#bb5e3914;padding:9px;border-radius:6px;max-height:240px;overflow:auto;user-select:text}
+#comparison pre+pre{background:var(--wash)}
+.compare-actions{display:flex;gap:8px;margin-top:16px}
+@media(max-width:680px){
+  #travel .icon-btn{width:22px}
+  #comparison section{grid-template-columns:1fr}
+}
+@media print{#app #disk-change{display:none}}
 #expand{display:none}
 #filename{gap:7px;font-weight:550;font-size:14.5px;min-width:0;flex-shrink:1;padding:0 3px}
 #filename .ico{width:14px;color:var(--muted)}

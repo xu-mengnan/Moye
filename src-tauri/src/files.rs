@@ -131,6 +131,18 @@ pub fn read(path: &Path) -> Result<Document, String> {
     document(&real, text)
 }
 
+pub fn peek(path: &Path, version: Option<&str>) -> Result<Option<Document>, String> {
+    let real = existing(path, true)?;
+    if Path::new(&display_path(&real)?) != path {
+        return Err(CONFLICT.into());
+    }
+    let doc = read(path)?;
+    if Path::new(&doc.path) != path {
+        return Err(CONFLICT.into());
+    }
+    Ok((version != Some(doc.version.as_str())).then_some(doc))
+}
+
 fn new_path(path: &Path) -> Result<PathBuf, String> {
     if !allowed(path) {
         return Err(TEXT_ONLY.into());
@@ -307,6 +319,22 @@ mod tests {
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
         assert_eq!(fs::read(&path).unwrap(), b"abc");
+    }
+
+    #[test]
+    fn comparison_only_returns_changed_text_and_never_writes() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("示例.md");
+        let saved = save(&file, "版本一", None).unwrap();
+        let path = Path::new(&saved.path);
+        assert!(peek(path, Some(&saved.version)).unwrap().is_none());
+        fs::write(path, "版本二").unwrap();
+        let next = peek(path, Some(&saved.version)).unwrap().unwrap();
+        assert_eq!(next.text, "版本二");
+        assert!(save(path, "旧稿", Some(&saved.version)).is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), "版本二");
+        fs::remove_file(path).unwrap();
+        assert!(peek(path, None).is_err());
     }
 
     #[test]

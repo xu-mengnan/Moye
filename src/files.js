@@ -3,6 +3,7 @@ import {draft} from './library.js'
 import mountain from './mountains.svg'
 import prose from './prose.css'
 import { desktop, native } from './native.js'
+import { diskUpdate } from './external.js'
 
 export {mountain}
 const types = [{description:'Markdown 和文本',accept:{'text/markdown':['.md','.markdown','.mdown','.mkd','.mdx'],'text/plain':['.txt']}}]
@@ -57,8 +58,7 @@ export async function portable(text) {
 export async function saveFile(doc,as,conflict,downloadOnly=false) {
   let handle = !as && doc.handle
   if (handle) {
-    const current = await handle.getFile()
-    if (current.lastModified !== doc.stamp || current.size !== doc.bytes) {
+    if (await diskUpdate(doc,true).catch(()=>true)) {
       if (!await conflict()) return
       handle = null
     }
@@ -73,6 +73,8 @@ export async function saveFile(doc,as,conflict,downloadOnly=false) {
     download(fileName(doc.name),data,'text/markdown')
     return '已请求下载 Markdown 副本，请查看下载目录'
   }
+  if (doc.handle && (handle===doc.handle || await handle.isSameEntry?.(doc.handle)) &&
+      await diskUpdate(doc,true).catch(()=>true)) throw Error('原文件已变化，请重新检查或选择其他位置')
   const writer = await handle.createWritable()
   try {
     await writer.write(data)

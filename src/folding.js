@@ -1,6 +1,7 @@
 import { EditorState, Prec, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, keymap } from '@codemirror/view'
-import { codeFolding, foldedRanges, foldEffect, unfoldEffect, unfoldAll } from '@codemirror/language'
+import { codeFolding, foldedRanges, foldEffect, unfoldEffect } from '@codemirror/language'
+import { codeFoldLines } from './code-blocks.js'
 
 // The outline parser already knows which lines are headings (including
 // multi-line Setext headings). A section ends before the next peer or ancestor.
@@ -107,24 +108,40 @@ export function headingEffects(state, headings, refresh) {
   if (foldedRanges(state).size) {
     const ends=new Map(ranges.map(r=>[r.from,r.to]))
     foldedRanges(state).between(0,state.doc.length,(from,to)=>{
-      if (ends.get(from)!==to) effects.push(unfoldEffect.of({from,to}))
+      if (ends.get(from)!==to && !codeFoldLines(state,from,to)) effects.push(unfoldEffect.of({from,to}))
     })
   }
   return effects
 }
 
 export function foldEditor(view, close, refresh) {
-  return close ? collapse(view,latest(view,refresh)) : unfoldAll(view)
+  const ranges=latest(view,refresh)
+  if (close) return collapse(view,ranges)
+  const folded=foldedStarts(view.state)
+  const effects=ranges.filter(r=>folded.has(r.from)).map(r=>unfoldEffect.of(r))
+  if (!effects.length) return false
+  view.dispatch({effects})
+  return true
+}
+
+export function headingSnapshot(state) {
+  const ranges=state.field(outline).ranges, folded=foldedStarts(state)
+  return ranges.filter(r=>folded.has(r.from)).map(r=>r.from)
+}
+export function restoreHeadings(view, positions) {
+  const folded=new Set(positions)
+  collapse(view,view.state.field(outline).ranges.filter(r=>folded.has(r.from)))
 }
 
 export function headingFolding(refresh) {
   return [
     Prec.high(codeFolding({
-      placeholderDOM(view, onclick) {
+      preparePlaceholder:(state,{from,to})=>codeFoldLines(state,from,to),
+      placeholderDOM(view, onclick, codeLines) {
         const button=document.createElement('button')
         button.type='button'
-        button.className='heading-folded'
-        button.title='展开本节'
+        button.className=codeLines ? 'code-folded' : 'heading-folded'
+        button.title=codeLines ? '显示 '+codeLines+' 行代码' : '展开本节'
         button.setAttribute('aria-label',button.title)
         button.onmousedown=e=>e.preventDefault()
         button.onclick=onclick
@@ -150,7 +167,7 @@ export function headingFolding(refresh) {
     }),
     keymap.of([
       {key:'Mod-Alt-[',run:view=>foldEditor(view,true,refresh)},
-      {key:'Mod-Alt-]',run:unfoldAll}
+      {key:'Mod-Alt-]',run:view=>foldEditor(view,false,refresh)}
     ])
   ]
 }
@@ -177,12 +194,10 @@ function paint(article) {
 }
 
 export function bindReaderFolding(article, current=()=>article) {
-  const documents=new WeakMap()
   const rebuild=()=>{
     const doc=current()
     if (!doc) return
-    const buttons=new Map(), closed=documents.get(doc) || new Set()
-    documents.set(doc,closed)
+    const buttons=new Map(), closed=doc.closedHeadings ??= new Set()
     readers.set(article,{buttons,closed})
     for (const child of article.children) {
       const rank=level(child), next=child.nextElementSibling

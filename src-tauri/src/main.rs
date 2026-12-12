@@ -155,6 +155,17 @@ async fn read_doc(app: AppHandle, path: String) -> Result<Document, String> {
     remember(&app, &d.path, true)?;
     Ok(d)
 }
+// Reading for comparison must neither reorder the recent list nor follow
+// a replacement link to a different file. Only transfer text after a change.
+#[tauri::command]
+async fn peek_doc(
+    session: State<'_, Session>,
+    path: String,
+    version: Option<String>,
+) -> Result<Option<Document>, String> {
+    session.check(&path)?;
+    files::peek(Path::new(&path), version.as_deref())
+}
 #[tauri::command]
 async fn image(
     session: State<'_, Session>,
@@ -201,6 +212,7 @@ async fn save_doc(
     text: String,
     as_new: bool,
     asset_spans: Option<Vec<[usize; 2]>>,
+    copy_spans: Option<Vec<assets::CopySpan>>,
 ) -> Result<Option<assets::Saved>, String> {
     let app = window.app_handle();
     let session = app.state::<Session>();
@@ -233,6 +245,11 @@ async fn save_doc(
             dest.set_extension("md");
         }
         let spans = asset_spans.as_deref().unwrap_or_default();
+        let source = path
+            .as_deref()
+            .filter(|p| session.check(p).is_ok())
+            .map(Path::new);
+        let copies = copy_spans.as_deref().unwrap_or_default();
         if dest.is_symlink() {
             return Err("请另存为普通文件".into());
         }
@@ -242,9 +259,9 @@ async fn save_doc(
             {
                 return Err("CONFLICT".into());
             }
-            assets::save_new(&dest, &text, Some(&existing.version), spans)?
+            assets::save_new(&dest, &text, Some(&existing.version), spans, source, copies)?
         } else {
-            assets::save_new(&dest, &text, None, spans)?
+            assets::save_new(&dest, &text, None, spans, source, copies)?
         }
     };
     remember(app, &saved.doc.path, true)?;
@@ -346,6 +363,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             workspace::open_workspace,
+            workspace::restore_workspace,
+            workspace::workspace_text,
             workspace::workspace_entries,
             workspace::workspace_open,
             workspace::workspace_create,
@@ -357,9 +376,11 @@ fn main() {
             forget,
             open_dialog,
             read_doc,
+            peek_doc,
             image,
             asset_fingerprint,
             save_image,
+            assets::save_rebased,
             save_doc,
             export_html,
             caption,

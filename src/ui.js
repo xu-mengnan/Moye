@@ -60,7 +60,13 @@ export function initUI(action) {
   })
   window.addEventListener('resize',() => menu.hidden = true)
   document.addEventListener('keydown',event => {
-    if (event.isComposing || dlg.open || document.querySelector('#table-editor[open]')) return
+    if (event.isComposing || document.querySelector('dialog[open]')) return
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+        ['ArrowLeft','ArrowRight'].includes(event.key) && !event.target.closest('input,textarea,select')) {
+      const id=event.key==='ArrowLeft'?'back':'forward'
+      if (!$('[data-action='+id+']').disabled) {event.preventDefault();event.stopPropagation();run(id)}
+      return
+    }
     if (event.key==='Escape') {
       if (event.target.closest('.cm-editor')?.querySelector('.cm-tooltip-autocomplete')) return
       if (!menu.hidden) menu.hidden=true
@@ -134,6 +140,7 @@ export function keyHelp() {
   const names = {open:'打开文件',save:'保存文件',saveAs:'另存为',find:'查找与替换',bold:'加粗',italic:'斜体',link:'插入链接',code:'行内代码',source:'编辑 / 源码',read:'切换阅读',focus:'专注模式',sidebar:'显示 / 收起侧栏'}
   const lines = Object.entries(names).map(([id,label])=>[label,shortcut(id)])
   lines.push(['Markdown 语法补全','行首 / 或 Ctrl+空格'],['打开文件夹',mod+'+Shift+O'],['关闭标签',mod+'+W'],['切换标签','Ctrl+Tab'],
+    ['搜索文件夹正文',mod+'+Alt+F'],['打开本地链接',mod+'+单击'],['后退 / 前进','Alt+← / →'],
     ['折叠全部标题',mod+'+Alt+['],['展开全部标题',mod+'+Alt+]'])
   lines.splice(4,0,['正文 / 标题',mod+'+0 ~ 6'])
   modal('键盘快捷键',lines.map(([a,b]) => '<div class="option">'+a+'<kbd>'+b+'</kbd></div>').join('')+'<small>部分组合键由浏览器保留，可在独立窗口使用。按 Esc 退出专注。</small>')
@@ -148,5 +155,5 @@ export function settingsForm(prefs,desktop) {
     '<label class="option">记录本地历史版本<input type="checkbox" name="history" '+(prefs.history?'checked':'')+'></label>'+
     '<label class="option">加载网络图片<input type="checkbox" name="remote" '+(prefs.remote?'checked':'')+'></label>'+
     '<small>开启后，预览会向图片所在的网站请求内容。本地草稿仅供恢复，请定期保存 .md 文件。</small>'+
-    '<small>墨页 0.4.0　·　离线 Markdown 编辑器</small>','应用')
+    '<small>墨页 0.5.0　·　离线 Markdown 编辑器</small>','应用')
 }

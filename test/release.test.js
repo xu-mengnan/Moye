@@ -13,12 +13,25 @@ test('release notes include only the requested version, with public links', () =
   assert.match(releaseNotes(log, '0.2.0'), /打开与编辑/)
 })
 
-test('the current release covers each user workflow and uses versioned links', () => {
+test('0.4.0 covers each user workflow and uses versioned links', () => {
   const notes = releaseNotes(log, '0.4.0')
   for (const name of ['可视化表格编辑','文件树管理','标题折叠','Markdown 语法补全'])
     assert.ok(notes.includes('### '+name))
   assert.ok(notes.includes('/blob/v0.4.0/docs/usage.md'))
   assert.doesNotMatch(notes, /releases\/download\/v0\.3\.0\//)
+})
+
+test('0.5.0 covers workspace, recovery and code workflows and links only its own downloads', () => {
+  const notes = releaseNotes(log, '0.5.0')
+  for (const name of ['全文搜索','跨文档跳转','图片检查与迁移','恢复工作状态','外部修改与冲突处理','代码块增强'])
+    assert.ok(notes.includes('### '+name))
+  const repo = 'https://github.com/xu-mengnan/Moye/'
+  assert.ok(notes.includes(repo+'blob/v0.5.0/docs/usage.md'))
+  assert.ok(notes.includes(repo+'compare/v0.4.0...v0.5.0'))
+  const downloads = [...notes.matchAll(/\]\(([^)]+\/releases\/download\/[^)]+)\)/g)].map(match=>match[1])
+  const expected = ['Moye-Windows-x64.zip','Moye-macOS-universal.zip','Moye-Offline.html','SHA256SUMS.txt']
+  assert.deepEqual(downloads.sort(),expected.map(file=>repo+'releases/download/v0.5.0/'+file).sort())
+  assert.doesNotMatch(notes, /### 可视化表格编辑|\]\(docs\//)
 })
 
 test('do not publish missing, duplicate, incomplete or stale release notes', () => {

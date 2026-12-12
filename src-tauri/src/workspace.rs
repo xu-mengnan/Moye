@@ -1,13 +1,15 @@
-//! The folder picker grants a session-scoped listing and scoped mutations.
+//! Only the folder picker can grant a new root. Its last selection can be
+//! reopened by the native host, never supplied by a document or renderer.
 //! General document IPC stays limited to explicitly opened documents.
 use super::{files, persist_recents, Session, STATE_ERROR};
 use serde::Serialize;
 use std::{
     fs,
+    io::{Read, Write},
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 const STALE: &str = "文件夹已关闭或切换，请重新打开";
@@ -34,12 +36,13 @@ impl Workspace {
             .ok_or_else(|| STALE.into())
     }
 
-    fn close(&self, id: u64) -> Result<(), String> {
+    fn close(&self, id: u64) -> Result<bool, String> {
         let mut state = self.0.lock().map_err(|_| STATE_ERROR)?;
         if id == state.0 {
             state.1 = None;
+            return Ok(true);
         }
-        Ok(())
+        Ok(false)
     }
 
     // Keep the same folder selected until the filesystem operation finishes.
@@ -48,6 +51,69 @@ impl Workspace {
         let root = state.1.as_deref().filter(|_| state.0 == id).ok_or(STALE)?;
         op(root)
     }
+}
+
+fn saved_workspace(app: &AppHandle) -> Option<PathBuf> {
+    Some(app.path().app_local_data_dir().ok()?.join("workspace.json"))
+}
+
+fn save_selection(file: &Path, root: &Path) -> std::io::Result<()> {
+    let parent = file.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    fs::create_dir_all(parent)?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    temp.write_all(&serde_json::to_vec(root)?)?;
+    temp.persist(file)?;
+    Ok(())
+}
+
+fn read_selection(file: &Path) -> Result<Option<PathBuf>, String> {
+    let bytes = match fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(INVALID.into()),
+    };
+    let root: PathBuf = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    // A replaced parent or a redirected root must not grant access to a new tree.
+    if !root.is_absolute()
+        || !root.is_dir()
+        || fs::canonicalize(&root).map_err(|_| INVALID)? != root
+        || linked(&fs::symlink_metadata(&root).map_err(|_| INVALID)?)
+    {
+        return Err(INVALID.into());
+    }
+    Ok(Some(root))
+}
+
+fn workspace_info(id: u64, root: &Path) -> Result<(u64, String, String), String> {
+    let path = files::display_path(root)?;
+    let name = root
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(&path)
+        .to_owned();
+    Ok((id, name, path))
+}
+
+#[tauri::command]
+pub async fn restore_workspace(
+    app: AppHandle,
+    session: State<'_, Session>,
+) -> Result<Option<(u64, String, String)>, String> {
+    let Some(file) = saved_workspace(&app) else {
+        return Ok(None);
+    };
+    let Some(root) = read_selection(&file).map_err(|_| "无法恢复上次的文件夹，请重新选择")?
+    else {
+        return Ok(None);
+    };
+    let mut state = session.workspace.0.lock().map_err(|_| STATE_ERROR)?;
+    // A picker or close operation during startup always wins.
+    if state.0 != 0 {
+        return Ok(None);
+    }
+    let info = workspace_info(1, &root)?;
+    *state = (1, Some(root));
+    Ok(Some(info))
 }
 
 #[derive(Serialize, Debug)]
@@ -318,7 +384,7 @@ pub async fn workspace_move(
 pub async fn open_workspace(
     window: WebviewWindow,
     session: State<'_, Session>,
-) -> Result<Option<(u64, String)>, String> {
+) -> Result<Option<(u64, String, String)>, String> {
     let Some(picked) = window
         .dialog()
         .file()
@@ -333,12 +399,45 @@ pub async fn open_workspace(
     if !root.is_dir() {
         return Err(INVALID.into());
     }
-    let name = path
-        .file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .into_owned();
-    Ok(Some((session.workspace.select(root)?, name)))
+    files::display_path(&root)?;
+    let id = session.workspace.select(root.clone())?;
+    if let Some(file) = saved_workspace(window.app_handle()) {
+        // A read-only app-data directory must not prevent the user from opening a folder.
+        let _ = save_selection(&file, &root);
+    }
+    Ok(Some(workspace_info(id, &root)?))
+}
+
+const SEARCH_LIMIT: u64 = 16 * 1024 * 1024;
+
+// Search never promotes a file into the save grant or recent-document list.
+fn search_text(root: &Path, relative: &str) -> Result<String, String> {
+    let path = resolve(root, relative, false)?;
+    let file = fs::File::open(path).map_err(|_| INVALID)?;
+    let too_large = "搜索跳过超过 16 MiB 的文档";
+    if file.metadata().map_err(|_| INVALID)?.len() > SEARCH_LIMIT {
+        return Err(too_large.into());
+    }
+    let mut text = String::new();
+    file.take(SEARCH_LIMIT + 1)
+        .read_to_string(&mut text)
+        .map_err(|_| INVALID)?;
+    if text.len() as u64 > SEARCH_LIMIT {
+        return Err(too_large.into());
+    }
+    if text.contains('\0') {
+        return Err(INVALID.into());
+    }
+    Ok(text)
+}
+
+#[tauri::command]
+pub async fn workspace_text(
+    id: u64,
+    relative: String,
+    session: State<'_, Session>,
+) -> Result<String, String> {
+    search_text(&session.workspace.root(id)?, &relative)
 }
 
 #[tauri::command]
@@ -368,13 +467,49 @@ fn authorize_document(session: &Session, id: u64, relative: &str) -> Result<Stri
 }
 
 #[tauri::command]
-pub fn close_workspace(id: u64, session: State<'_, Session>) -> Result<(), String> {
-    session.workspace.close(id)
+pub fn close_workspace(app: AppHandle, id: u64, session: State<'_, Session>) -> Result<(), String> {
+    if session.workspace.close(id)? {
+        if let Some(file) = saved_workspace(&app) {
+            if let Err(e) = fs::remove_file(file) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    return Err("文件夹已关闭，但无法清除上次的目录记录".into());
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restored_roots_and_search_are_scoped_and_do_not_authorize_documents() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(temp.path()).unwrap();
+        let record = root.join("workspace.json");
+        assert_eq!(read_selection(&record).unwrap(), None);
+        save_selection(&record, &root).unwrap();
+        assert_eq!(read_selection(&record).unwrap(), Some(root.clone()));
+        fs::write(&record, "\"../not-a-root\"").unwrap();
+        assert!(read_selection(&record).is_err());
+        let session = Session::default();
+        let id = session.workspace.select(root.clone()).unwrap();
+        fs::write(root.join("笔记.md"), "第一行\r\n第二行").unwrap();
+        let base = session.workspace.root(id).unwrap();
+        assert_eq!(search_text(&base, "笔记.md").unwrap(), "第一行\r\n第二行");
+        assert!(session.grants.lock().unwrap().is_empty());
+        assert!(session.recent.lock().unwrap().is_empty());
+        fs::write(root.join("binary.md"), "a\0b").unwrap();
+        fs::File::create(root.join("huge.md"))
+            .unwrap()
+            .set_len(SEARCH_LIMIT + 1)
+            .unwrap();
+        for bad in ["binary.md", "huge.md", "../笔记.md", "workspace.json"] {
+            assert!(search_text(&base, bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn create_scoped_documents_and_directories_without_overwriting() {

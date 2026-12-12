@@ -1,7 +1,10 @@
 import {icon} from './icons.js'
 import {desktop, native, pathKey} from './native.js'
 import {needsSave} from './history.js'
-import {preferences, remember} from './library.js'
+import {preferences, remember, uid} from './library.js'
+import {decodeDocument} from './markdown.js'
+import {workspaceSearch, maxSearchBytes} from './workspace-search.js'
+import {localRelative, linkTarget, savedHandle, saveHandle} from './workspace-state.js'
 import {createInBrowser, documentName, inside, join, moveDialog, nameDialog, parentPath, showOperations} from './tree-operations.js'
 
 const order = new Intl.Collator('zh-CN', {numeric:true, sensitivity:'base'})
@@ -28,11 +31,12 @@ export function folderFromFiles(files) {
   return root
 }
 
-export async function entries(folder) {
+export async function entries(folder,signal) {
   if (folder.children) return [...folder.children.values()].sort(compare)
   if (folder.handle) {
     const list = []
     for await (const handle of folder.handle.values()) {
+      if (signal?.aborted) break
       if (handle.name.startsWith('.')) continue
       const directory = handle.kind==='directory'
       if (directory || documentName.test(handle.name)) list.push({name:handle.name,directory,handle})
@@ -76,7 +80,7 @@ function label(el, text) {
   el.append(span)
 }
 
-export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,error,toast,flush,modal,moved,busy}) {
+export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,error,toast,flush,modal,moved,busy,locate,recordLocation,checkExternal}) {
   const saved = preferences('tabs',[])
   let tabs = openTabs(docs,Array.isArray(saved)?saved:[])
   const strip = document.createElement('div')
@@ -144,6 +148,11 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
     strip.replaceChildren(...nodes,add)
     if (!strip.hidden) nodes[tabs.indexOf(current)]?.scrollIntoView({block:'nearest',inline:'nearest'})
     markFile()
+    if (root?.token && current && opened.has(current) && !relativeOf(current)) {
+      // A Save As may have replaced this document's handle.
+      opened.delete(current)
+      persist()
+    }
   }
   strip.addEventListener('wheel',e=>{
     if (!e.deltaX && e.deltaY && !e.ctrlKey && strip.scrollWidth>strip.clientWidth) {
@@ -157,6 +166,14 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
   const choose=button('打开文件夹','folder','workspace-open')
   label(choose,'打开文件夹')
   choose.title='打开文件夹  Ctrl / ⌘ + Shift + O'
+  const resume=button('重新授权文件夹','folder','workspace-open')
+  resume.hidden=true
+  const find=button('全文搜索','search','workspace-open workspace-find')
+  label(find,'全文搜索')
+  find.title='全文搜索  Ctrl / ⌘ + Alt + F'
+  const hint=document.createElement('kbd')
+  hint.textContent=/Mac/.test(navigator.platform)?'⌘ ⌥ F':'Ctrl Alt F'
+  find.append(hint)
   const heading=document.createElement('div')
   heading.className='side-heading'
   const fold=button('','down','fold')
@@ -175,7 +192,7 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
   input.multiple=true
   input.setAttribute('webkitdirectory','')
   input.hidden=true
-  section.append(choose,heading,tree,input)
+  section.append(choose,resume,find,heading,tree,input)
   document.querySelector('#files').before(section)
   heading.hidden=tree.hidden=true
   let root=null
@@ -183,17 +200,80 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
   let expanded = new Set()
   let writing=false
   let marked
+  const stateKey=desktop?'workspace-native':'workspace-browser'
+  function persist() {
+    if (!root) return remember(stateKey,null)
+    const bindings=[]
+    if (root.token) {
+      for (const doc of docs) {
+        const key=relativeOf(doc)
+        if (key) bindings.push([doc.id,key])
+      }
+    }
+    remember(stateKey,{path:root.path,token:root.token,expanded:[...expanded],collapsed:tree.hidden,bindings})
+  }
+  function relativeOf(doc) {
+    if (!root || !doc) return ''
+    if (desktop && root.path) return localRelative(root.path,doc.path)
+    const entry=opened.get(doc)
+    if (!entry || (doc.path && pathKey(doc.path)!==entry.path) ||
+        (!desktop && entry.handle!==doc.handle)) return ''
+    return entry.key
+  }
+  async function resolveHandle(doc) {
+    const source=root, handle=doc.handle
+    if (!handle || !source?.handle?.resolve || relativeOf(doc)) return
+    // A file may have been opened individually before its folder was selected.
+    const parts=await source.handle.resolve(handle).catch(()=>null)
+    if (!parts?.length || source!==root || handle!==doc.handle ||
+        parts.some(part=>part.startsWith('.'))) return
+    opened.set(doc,{key:parts.join('/'),handle})
+  }
+  async function restoreBindings(source) {
+    let missing=0
+    for (const doc of docs) {
+      if (root!==source) return
+      const binding=opened.get(doc)
+      if (!binding || doc.path || doc.handle) continue
+      const {key}=binding
+      const parts=key.split('/')
+      // Old dirty records may not have a disk baseline. Keep them detached
+      // rather than assuming that today's disk copy is the one they edited.
+      if (doc.changedDraft && typeof doc.disk!=='string') {missing++;continue}
+      const baseline=doc.disk ?? doc.text
+      try {
+        let folder=source.handle
+        for (const part of parts.slice(0,-1)) folder=await folder.getDirectoryHandle(part)
+        const handle=await folder.getFileHandle(parts.at(-1))
+        const resolved=await source.handle.resolve(handle)
+        if (!resolved || resolved.join('/')!==key || handle.name!==doc.name) {missing++;continue}
+        if (source!==root || opened.get(doc)!==binding || doc.handle || doc.writing ||
+            doc.relativePath!==source.name+'/'+key) continue
+        // Leave stamp and size unknown so the first check compares actual
+        // text and catches changes made while the browser was closed.
+        doc.handle=binding.handle=handle
+        doc.disk=baseline
+        doc.stamp=doc.bytes=undefined
+        if (active()===doc) {
+          await activate(doc)
+          await checkExternal?.()
+        }
+      } catch {missing++}
+    }
+    if (source===root && missing) toast(missing+' 篇文稿未能重新关联，已保留本地草稿')
+  }
   function markFile() {
     marked?.removeAttribute('aria-current')
     marked=null
     const doc = active()
     if (!doc || !root) return
-    const relative=opened.get(doc)
-    if (!relative || (doc.path && pathKey(doc.path)!==relative.path)) return
-    marked=Array.from(tree.querySelectorAll('[data-file]')).find(b=>b.dataset.file===relative.key)
+    const relative=relativeOf(doc)
+    if (!relative) return
+    marked=Array.from(tree.querySelectorAll('[data-file]')).find(b=>b.dataset.file===relative)
     marked?.setAttribute('aria-current','true')
   }
   async function openFile(item, source) {
+    if (source!==root || writing || busy()) return
     let path
     if (desktop) {
       path=await native('workspace_open',{id:source.id,relative:item.relative})
@@ -201,17 +281,86 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
       await queueOpen([path])
       if (!active()?.path || pathKey(active().path)!==pathKey(path)) return
     } else {
-      const file=item.file || await item.handle.getFile()
-      if (root!==source) return
-      const existing=docs.find(d=>opened.get(d)?.key===item.relative)
-      if (existing && item.file) await activate(existing)
-      else await receive(file,item.handle,source.name+'/'+item.relative)
+      const existing=docs.find(d=>relativeOf(d)===item.relative)
+      if (existing && (item.file || needsSave(existing))) await activate(existing)
+      else {
+        const file=item.file || await item.handle.getFile()
+        if (root!==source) return
+        await receive(file,item.handle,source.name+'/'+item.relative)
+      }
     }
     if (active() && root===source) {
-      opened.set(active(),{key:item.relative,path:pathKey(path)})
+      opened.set(active(),{key:item.relative,path:pathKey(path),handle:active().handle})
+      if (source.token) persist()
       markFile()
+      return active()
     }
   }
+  async function openRelative(doc,destination) {
+    const source=root
+    if (!desktop) await resolveHandle(doc)
+    const relative=linkTarget(relativeOf(doc),destination)
+    let item
+    if (desktop) item={relative}
+    else {
+      let folder=source
+      for (const part of relative.split('/')) {
+        if (folder!==source && !folder.directory) throw Error('链接路径无效，请检查文稿位置')
+        folder=(await entries(folder)).find(entry=>entry.name===part)
+        if (!folder) throw Error('文件不存在，请检查链接路径或刷新文件夹')
+      }
+      if (folder.directory) throw Error('该链接指向目录，请选择文档')
+      item={...folder,relative}
+    }
+    if (source!==root || active()!==doc) throw Error('文档或目录已切换，请重试')
+    const target=await openFile(item,source)
+    if (!target) throw Error('未能打开链接中的文档，请检查文件位置')
+    return target
+  }
+  async function buffers(scope) {
+    const result=[]
+    if (!desktop && root?.handle?.resolve) await Promise.all(docs.map(resolveHandle))
+    const tabSet=new Set(tabs)
+    for (const doc of docs) {
+      const relative=relativeOf(doc)
+      // A local edit shadows its disk version even if its tab has been closed.
+      if ((scope!=='tabs' && relative && needsSave(doc)) ||
+          (scope!=='folder' && tabSet.has(doc) && (scope==='tabs' || !relative))) {
+        const item={relative,doc}
+        if (doc.path && !doc.loaded && !needsSave(doc)) {
+          item.read=async()=>{
+            const file=await native('peek_doc',{path:doc.path,version:null})
+            return file.text.replace(/^\ufeff/,'').replace(/\r\n?/g,'\n')
+          }
+        }
+        result.push(item)
+      }
+    }
+    return result
+  }
+  async function read(item) {
+    if (desktop) {
+      const raw=await native('workspace_text',{id:item.id,relative:item.relative})
+      return raw.replace(/^\ufeff/,'').replace(/\r\n?/g,'\n')
+    }
+    const file=item.file || await item.handle.getFile()
+    if (file.size>maxSearchBytes) throw Error('文件超过 16 MiB')
+    return decodeDocument(await file.arrayBuffer()).text
+  }
+  const search=workspaceSearch({
+    root:()=>root,buffers,entries,read,error,
+    key:relative=>desktop && /^[A-Z]:|^\\\\/i.test(root?.path) ? relative.toLowerCase() : relative,
+    async open(source,hit) {
+      if (source!==root || writing || busy()) return toast('目录已变化或正在操作，请重新搜索')
+      recordLocation?.()
+      const doc=hit.item.doc
+      if (doc) {
+        if (!docs.includes(doc) || !await activate(doc)) return
+      } else if (!await openFile(hit.item,source)) return
+      await locate(hit)
+    }
+  })
+  find.onclick=search
   function operations(anchor,item,point) {
     if (writing || busy() || document.querySelector('dialog[open]')) return
     const source=root
@@ -257,7 +406,7 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
         }
         const [from,to]=await native('workspace_move',{id:source.id,from:old,to:target,directory})
         toast(op==='move'?'已移动到选定文件夹':'已重命名')
-        await moved(from,to,directory)
+        await moved(from,to,directory,{id:source.id,from:old,to:target})
         const remap=key=>inside(key,old)?target+key.slice(old.length):key
         expanded=new Set([...expanded].map(remap))
         for (const doc of docs) {
@@ -326,6 +475,7 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
           row.setAttribute('aria-expanded',!group.hidden)
           if (group.hidden) expanded.delete(item.relative)
           else expanded.add(item.relative)
+          persist()
           if (!group.hidden && !group.childElementCount) await populate(item,group,source)
         })
       } else {
@@ -337,30 +487,78 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
     markFile()
     await Promise.all(reopen.map(reload=>reload().catch(error)))
   }
-  function display(source) {
+  function display(source,state) {
     marked=null
-    if (source!==root) {
+    const changed=source!==root
+    if (changed) {
       opened=new WeakMap()
-      expanded=new Set()
+      expanded=new Set(Array.isArray(state?.expanded)?state.expanded:[])
+      if (source?.token && source.token===state?.token && Array.isArray(state.bindings)) {
+        for (const pair of state.bindings) {
+          if (!Array.isArray(pair)) continue
+          const [id,key]=pair
+          if (typeof key!=='string' || !documentName.test(key) ||
+              key.split('/').some(part=>!part || part.startsWith('.') || /[\\:\x00-\x1f]/.test(part))) continue
+          const doc=docs.find(d=>d.id===id && d.relativePath===source.name+'/'+key && d.name===key.split('/').at(-1))
+          if (doc && !doc.handle) opened.set(doc,{key})
+        }
+      }
+      tree.hidden=!source || !!state?.collapsed
+      if (!desktop && !state && window.indexedDB) {
+        const record=source?.token ? {token:source.token,handle:source.handle} : null
+        saveHandle(record).catch(()=>{if (record && source===root) toast('浏览器无法记住目录，下次请重新打开文件夹')})
+      }
     }
     root=source
-    tree.hidden=heading.hidden=!source
+    resume.hidden=true
+    heading.hidden=!source
     choose.hidden=!!source
     tree.replaceChildren()
+    persist()
     if (!source) return
-    fold.setAttribute('aria-expanded','true')
+    fold.setAttribute('aria-expanded',!tree.hidden)
     fold.setAttribute('aria-label',source.name)
     fold.title=source.name
     fold.innerHTML=icon('down')
     label(fold,source.name)
     refresh.hidden=!!source.children
-    return populate(source,tree,source)
+    const listing=populate(source,tree,source)
+    if (source.token && state?.token===source.token) return Promise.all([listing,restoreBindings(source)])
+    return listing
+  }
+  const nativeFolder=([id,name,path])=>({id,name,path,relative:''})
+  async function restore() {
+    const state=preferences(stateKey,null)
+    if (desktop) {
+      const previous=await native('restore_workspace')
+      if (!root && previous?.[0]) {
+        const source=nativeFolder(previous)
+        return display(source,state?.path===source.path?state:null)
+      }
+      return
+    }
+    if (!state?.token || !window.indexedDB) return
+    const record=await savedHandle().catch(()=>null)
+    if (!record?.handle || record.token!==state.token || root) return
+    const {handle,token}=record
+    const source={handle,token,name:handle.name}
+    const granted=await handle.queryPermission({mode:'read'})
+    if (root) return
+    if (granted==='granted') return display(source,state)
+    resume.hidden=false
+    label(resume,'重新授权 · '+handle.name)
+    resume.onclick=run(async()=>{
+      const permission=await handle.requestPermission({mode:'read'})
+      if (root) return
+      if (permission==='granted') return display(source,state)
+      toast('未获得访问权限，请重新选择文件夹')
+    })
   }
   async function pick() {
     if (writing || busy()) return
     if (desktop) {
       const result=await native('open_workspace')
-      if (result) return display({id:result[0],name:result[1],relative:''})
+      if (result) return display(nativeFolder(result))
       return
     }
     if (window.showDirectoryPicker) {
@@ -369,7 +567,7 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
       catch (e) {
         if (!['SecurityError','TypeError','NotSupportedError'].includes(e.name)) throw e
       }
-      if (handle) return display({handle,name:handle.name})
+      if (handle) return display({handle,name:handle.name,token:handle.queryPermission?uid():undefined})
     }
     if (!('webkitdirectory' in input)) return toast('浏览器不支持选择文件夹，请使用「打开」多选文档')
     input.click()
@@ -384,6 +582,7 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
   fold.onclick=()=>{
     tree.hidden=!tree.hidden
     fold.setAttribute('aria-expanded',!tree.hidden)
+    persist()
   }
   refresh.onclick=run(()=>display(root))
   quit.onclick=run(()=>{
@@ -393,8 +592,13 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
     if (desktop) return native('close_workspace',{id})
   })
   document.addEventListener('keydown',run(event=>{
-    if (event.isComposing || event.defaultPrevented || event.altKey || document.querySelector('dialog[open]')) return
+    if (event.isComposing || event.defaultPrevented || document.querySelector('dialog[open]')) return
     if (!(event.metaKey || event.ctrlKey)) return
+    if (event.altKey && !event.shiftKey && event.code==='KeyF') {
+      event.preventDefault()
+      return search()
+    }
+    if (event.altKey) return
     if (event.shiftKey && event.code==='KeyO') {
       event.preventDefault()
       return pick()
@@ -410,5 +614,5 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
       return activate(tabs[(i+tabs.length)%tabs.length])
     }
   }),true)
-  return {sync,status,pick,busy:()=>writing}
+  return {sync,status,pick,search,restore,openRelative,rootPath:()=>root?.path,busy:()=>writing}
 }
