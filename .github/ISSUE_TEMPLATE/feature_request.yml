@@ -1,0 +1,29 @@
+name: 功能建议
+description: 描述你希望墨页改进的使用场景
+title: "[建议] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎先看[路线图](https://github.com/xu-mengnan/Moye/blob/main/ROADMAP.md)和[已有建议](https://github.com/xu-mengnan/Moye/issues?q=is%3Aissue%20label%3Aenhancement)。
+        表单内容公开，请勿附上私人文档或未脱敏截图。
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 你想完成什么任务？现在卡在哪一步？
+      placeholder: 例如我经常在笔记文件夹里查找一个术语，现在需要逐篇打开再搜索。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 希望怎样操作，得到什么结果？
+      description: 可以用一次具体操作说明。若只影响某个平台或客户端，也请注明。
+    validations:
+      required: true
+  - type: textarea
+    id: alternative
+    attributes:
+      label: 目前的替代办法
+      description: 可选。你现在使用什么工具或步骤解决？还缺少什么？

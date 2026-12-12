@@ -28,23 +28,26 @@ def package():
     exe = ROOT / "墨页.exe"
     if exe.stat().st_size < 1_000_000 or exe.read_bytes()[:2] != b"MZ":
         raise ValueError("请先重新构建原生 Windows 版")
-    windows = {"墨页.exe": exe, "使用说明.txt": ROOT / "使用说明.txt",
+    windows = {"LICENSE": ROOT / "LICENSE", "墨页.exe": exe, "使用说明.txt": ROOT / "使用说明.txt",
                "THIRD-PARTY-NOTICES.txt": ROOT / "THIRD-PARTY-NOTICES.txt"}
     for name in ["MoyeAssociation.ps1", "注册打开方式.cmd", "取消注册.cmd"]:
         windows[name] = ROOT / "desktop/association" / name
     archive("墨页-Windows.zip", windows)
     archive("墨页-离线浏览器版.zip", {
-        "墨页.html": ROOT / "墨页.html",
+        "LICENSE": ROOT / "LICENSE", "墨页.html": ROOT / "墨页.html",
         "墨页.command": ROOT / "desktop/墨页.command",
         "使用说明.txt": ROOT / "使用说明.txt",
     })
     paths = [ROOT / n for n in [
+        "LICENSE", "CHANGELOG.md", "CONTRIBUTING.md", "PRIVACY.md", "SECURITY.md", "README.en.md", "CODE_OF_CONDUCT.md", "ROADMAP.md",
         ".gitignore", ".gitattributes", "package.json", "package-lock.json", "build.mjs", "使用说明.txt", "界面预览.png",
         "README.md", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "src-tauri/build.rs",
-        "src-tauri/tauri.conf.json", ".github/workflows/build.yml",
+        "src-tauri/tauri.conf.json",
     ]]
     for folder in ["src", "test", "src-tauri/icons", "src-tauri/src", "desktop", "desktop/association"]:
         paths.extend(p for p in (ROOT / folder).iterdir() if p.is_file())
+    for folder in [".github", "site"]:
+        paths.extend(p for p in (ROOT / folder).rglob("*") if p.is_file())
     archive("墨页-源码.zip", {p.relative_to(ROOT).as_posix(): p for p in sorted(paths)})
 
 

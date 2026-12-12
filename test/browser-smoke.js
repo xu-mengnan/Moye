@@ -1,4 +1,4 @@
-async page => {
+export default async page => {
   // Run against the local release in a fresh disposable Playwright session.
   const check = (ok, message) => { if (!ok) throw Error(message) }
   const errors = []

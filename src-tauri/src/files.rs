@@ -72,7 +72,7 @@ pub fn allowed(path: &Path) -> bool {
         )
 }
 
-fn display_path(path: &Path) -> Result<String, String> {
+pub(crate) fn display_path(path: &Path) -> Result<String, String> {
     let raw = path.to_str().ok_or(BAD_PATH)?;
     #[cfg(windows)]
     {
@@ -206,7 +206,7 @@ pub fn save(path: &Path, text: &str, expected: Option<&str>) -> Result<Document,
     Ok(result)
 }
 
-fn raster(ext: &str, data: &[u8]) -> Option<&'static str> {
+pub(crate) fn raster(ext: &str, data: &[u8]) -> Option<&'static str> {
     match ext {
         "png" if data.starts_with(b"\x89PNG\r\n\x1a\n") => Some("png"),
         "jpeg" | "jpg" | "jfif" if data.starts_with(b"\xff\xd8\xff") => Some("jpeg"),
@@ -222,7 +222,7 @@ fn raster(ext: &str, data: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn local(path: &Path) -> bool {
+pub(crate) fn local(path: &Path) -> bool {
     #[cfg(windows)]
     {
         use std::path::{

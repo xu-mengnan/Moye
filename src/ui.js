@@ -131,16 +131,19 @@ export function modal(title,content,confirm='',danger=false) {
 export function keyHelp() {
   const names = {open:'打开文件',save:'保存文件',saveAs:'另存为',find:'查找与替换',bold:'加粗',italic:'斜体',link:'插入链接',code:'行内代码',source:'编辑 / 源码',read:'切换阅读',focus:'专注模式',sidebar:'显示 / 收起侧栏'}
   const lines = Object.entries(names).map(([id,label])=>[label,shortcut(id)])
+  lines.push(['打开文件夹',mod+'+Shift+O'],['关闭标签',mod+'+W'],['切换标签','Ctrl+Tab'])
   lines.splice(4,0,['正文 / 标题',mod+'+0 ~ 6'])
   modal('键盘快捷键',lines.map(([a,b]) => '<div class="option">'+a+'<kbd>'+b+'</kbd></div>').join('')+'<small>部分组合键由浏览器保留，可在独立窗口使用。按 Esc 退出专注。</small>')
 }
-export function settingsForm(prefs) {
+export function settingsForm(prefs,desktop) {
   const opt = (key, label, list) => '<label class="option">'+label+'<select name="'+key+'">'+list.map(([v,l]) =>
     '<option value="'+v+'"'+(prefs[key]===v?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'
   return modal('阅读与编辑',
     opt('font','正文字体',[['sans','系统黑体'],['serif','宋体 / 衬线']])+
     opt('width','版心宽度',[['660','窄 · 660'],['792','标准 · 792'],['960','宽 · 960']])+
+    (desktop ? opt('images','插入图片', [['folder','同名 .assets 目录'],['embed','嵌入 Markdown']]) : '')+
+    '<label class="option">记录本地历史版本<input type="checkbox" name="history" '+(prefs.history?'checked':'')+'></label>'+
     '<label class="option">加载网络图片<input type="checkbox" name="remote" '+(prefs.remote?'checked':'')+'></label>'+
     '<small>开启后，预览会向图片所在的网站请求内容。本地草稿仅供恢复，请定期保存 .md 文件。</small>'+
-    '<small>墨页 0.2　·　离线 Markdown 编辑器</small>','应用')
+    '<small>墨页 0.3.0　·　离线 Markdown 编辑器</small>','应用')
 }

@@ -10,7 +10,7 @@ const bundle = await build({
 })
 
 // Keep third-party notices inside the portable file, even when it travels alone.
-const licenses = new Map()
+const licenses = new Map([['moye','墨页 Moye\n' + await read('LICENSE')]])
 for (const file of Object.keys(bundle.metafile.inputs)) {
   if (!file.startsWith('node_modules/')) continue
   let folder = dirname(file)
@@ -30,10 +30,22 @@ for (const file of Object.keys(bundle.metafile.inputs)) {
     folder = dirname(folder)
   }
 }
-const css = (await Promise.all(['base','prose','live'].map(name => read('src/' + name + '.css')))).join('\n')
+const css = (await Promise.all(['base','prose','live','workspace'].map(name => read('src/' + name + '.css')))).join('\n')
+// Only bundle WOFF2. Keep the rules in a separate style element so static
+// exports can include them when (and only when) they contain math.
+const katex = 'node_modules/katex/'
+const mathFonts = new Map()
+const sheet = await read(katex + 'dist/katex.min.css')
+for (const [, file] of sheet.matchAll(/url\((fonts\/[\w-]+\.woff2)\)/g)) {
+  mathFonts.set(file, (await readFile(katex + 'dist/' + file)).toString('base64'))
+}
+const mathCss = '/*! ' + (await read(katex + 'LICENSE')) + ' */\n' +
+  sheet.replace(/src:url\((fonts\/[\w-]+\.woff2)\)[^}]+/g, (_, file) =>
+    'src:url(data:font/woff2;base64,' + mathFonts.get(file) + ') format("woff2")')
+if (!mathFonts.size || mathCss.includes('url(fonts/')) throw Error('KaTeX font embedding failed')
 const brandIcon = await read('desktop/icon.svg')
 const html = (await read('src/index.html'))
-  .replace('<!--styles-->', () => '<style>\n' + css + '\n</style>')
+  .replace('<!--styles-->', () => '<style id="katex-styles">' + mathCss + '</style>\n<style>\n' + css + '\n</style>')
   .replace('<!--icon-->', () => 'data:image/svg+xml;base64,' + Buffer.from(brandIcon).toString('base64'))
   .replace('<!--script-->', () => '<script>' + bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>')
   .replace('<!--notices-->', () => [...licenses.values()].join('\n\n').replaceAll('&','&amp;').replaceAll('<','&lt;'))

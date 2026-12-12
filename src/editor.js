@@ -5,7 +5,7 @@ import { markdown, insertNewlineContinueMarkupCommand, deleteMarkupBackward } fr
 import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language'
 import { GFM } from '@lezer/markdown'
 import { search, searchKeymap, openSearchPanel, closeSearchPanel } from '@codemirror/search'
-import { livePreview } from './live.js'
+import { livePreview, mathLanguage } from './live.js'
 
 const display = new Compartment()
 const phrases = {
@@ -26,7 +26,7 @@ export function createEditor(parent, render, imageSrc, changed, position) {
     extensions:[
       history(), EditorView.lineWrapping, EditorState.tabSize.of(4),
       EditorView.contentAttributes.of({'aria-label':'Markdown 编辑区',autocorrect:'off',spellcheck:'false'}),
-      markdown({extensions:[GFM], addKeymap:false, completeHTMLTags:false}),
+      markdown({extensions:[GFM, mathLanguage], addKeymap:false, completeHTMLTags:false}),
       keymap.of([
         {key:'Enter',run:insertNewlineContinueMarkupCommand({nonTightLists:false})},
         {key:'Backspace',run:deleteMarkupBackward},

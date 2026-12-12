@@ -1,0 +1,39 @@
+/* Keep the file tree and document tabs independent of the active editor mode. */
+#workspace {margin:0 0 14px}
+.file-tools {padding-bottom:11px}
+.workspace-open {width:100%;justify-content:flex-start;gap:9px;padding:0 11px;font-size:13px;color:var(--muted)}
+.workspace-open .ico {width:16px;height:16px}
+#workspace .side-heading {margin-top:5px}
+#workspace .fold {min-width:0;flex-shrink:1;color:var(--ink)}
+#workspace .fold span,.tab-select span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#folder-tree {max-height:35vh;overflow:auto;overscroll-behavior:contain}
+.tree-group {margin-left:12px;padding-left:3px;border-left:1px solid var(--edge)}
+.tree-item {height:32px;gap:7px;font-size:13px;width:100%;padding:0 7px}
+.tree-item .ico {width:15px;height:15px;color:var(--muted)}
+.tree-item[aria-expanded] {font-weight:550}
+.tree-item[aria-expanded=false] .ico {transform:rotate(-90deg)}
+.tree-item[aria-current=true],.tree-item[aria-current=true] .ico {background:var(--tint);color:var(--accent)}
+
+#tabs {display:flex;align-items:center;flex:none;overflow-x:auto;scrollbar-width:thin;
+  padding:4px 14px;gap:4px;background:var(--rail);border-bottom:1px solid var(--line);min-width:0}
+#tabs::-webkit-scrollbar {height:4px}
+#tabs .ico {width:15px;height:15px}
+#tabs .tab {display:flex;flex:none;align-items:center;border-radius:7px;padding:2px 4px 2px 2px;
+  color:var(--muted);border:1px solid transparent;max-width:min(232px,52vw)}
+#tabs .tab:is(:hover,:focus-within) {background:var(--hover)}
+#tabs .tab.active {background:var(--paper);border-color:var(--line);color:var(--accent);box-shadow:0 1px 2px #16251f08}
+#tabs .tab-select {font-size:13px;max-width:calc(100% - 23px);min-width:0;flex-shrink:1;
+  height:25px;padding:0 8px 0 6px;gap:6px}
+#tabs .tab-select:hover {background:none}
+#tabs .active .tab-select {font-weight:550}
+#tabs .modified .tab-select::after {content:"";width:6px;height:6px;flex:none;border-radius:50%;background:#bf7c35}
+#tabs .icon-btn {width:23px;height:23px;color:var(--muted)}
+#tabs .icon-btn:hover {background:var(--tint);color:var(--accent)}
+#tabs .icon-btn .i-close {width:13px;height:13px}
+#app.focused #tabs {display:none}
+@media(max-width:680px){
+  #tabs {padding-inline:6px}
+}
+@media print{
+  #app #tabs {display:none!important}
+}

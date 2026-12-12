@@ -60,7 +60,8 @@ export async function library(onConflict, onState) {
         return null
       }
       const {name, id, text, rev, edited, eol, bom} = doc
-      const row = {id, name, text, rev:rev+1, edited, eol, bom, imageBase:doc.imageBase, artwork:doc.artwork}
+      const row = {id, name, text, rev:rev+1, edited, eol, bom, imageBase:doc.imageBase, artwork:doc.artwork,
+        photoRefs:doc.photoRefs, changedDraft:doc.handle ? text!==doc.disk : doc.changedDraft, relativePath:doc.relativePath}
       if (doc.path) {
         const dirty = doc.loaded ? text!==doc.disk : !!doc.dirty
         Object.assign(row,{path:doc.path, version:doc.version, dirty})
@@ -70,6 +71,7 @@ export async function library(onConflict, onState) {
         if (old?.text === row.text && old?.name === name && old?.path===row.path && old?.version===row.version) return old
         delete row.path
         delete row.version
+        row.changedDraft=true
         row.text=text
         row.id = uid()
         row.name = name.replace(/(\.[^.]+)$/, '（冲突副本）$1')

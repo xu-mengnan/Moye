@@ -1,13 +1,17 @@
-墨页是一款离线 Markdown 编辑器。直接打开磁盘上的笔记，在单栏里编辑或切换到源码和阅读视图。支持文档大纲、表格、任务列表、相对路径图片、草稿恢复和 HTML 导出。
+[官网](https://xu-mengnan.github.io/Moye/) · [在线体验](https://xu-mengnan.github.io/Moye/editor/) · [使用说明](https://github.com/xu-mengnan/Moye/blob/v0.3.0/使用说明.txt) · [反馈](https://github.com/xu-mengnan/Moye/issues/new/choose)
 
-| 下载文件 | 使用方法 |
+## v0.3.0
+
+- 打开文件夹，展开文件树，在多个标签间切换。
+- 新文稿退出时可选择保存到文件或保留本地草稿。更多菜单支持历史预览与恢复，恢复后可撤销。
+- 桌面版新插入图片默认存入同名 .assets 目录，设置中可切换为嵌入。跨目录另存时请一起复制已有图片目录。
+- 新增代码高亮和复制、KaTeX 公式及 Mermaid 常见流程图，支持离线使用和导出 HTML。图表为兼容子集。
+- 项目采用 MIT 许可。
+
+| 下载文件 | 启动方式 |
 | --- | --- |
-| **Moye-Windows-x64.zip** | Windows 10 / 11 x64。解压到固定位置，运行 `墨页.exe`。若要加入右键「打开方式」，在同一目录运行 `注册打开方式.cmd`。需要系统 WebView2 运行时。 |
-| **Moye-macOS-universal.zip** | macOS 13 及以上，兼容 Apple Silicon 和 Intel。解压后把 `墨页.app` 拖入「应用程序」。 |
-| **Moye-Offline.html** | 下载后直接用现代浏览器打开。浏览器版不接管文件关联，写回权限取决于浏览器。 |
+| **Moye-Windows-x64.zip** | Windows 10 / 11 x64。解压运行 墨页.exe。可选运行 注册打开方式.cmd。需要系统 WebView2。 |
+| **Moye-macOS-universal.zip** | macOS 13+，兼容 Apple Silicon 和 Intel。解压后将 墨页.app 拖入「应用程序」。 |
+| **Moye-Offline.html** | 用现代浏览器直接打开。保存受浏览器权限限制，可能下载副本。 |
 
-桌面版支持直接保存 UTF-8 原文件。首次保存新建文档时需选择位置，建议定期保存重要笔记。
-
-Windows 程序没有商业代码签名，Mac 应用使用本地临时签名，未经 Apple 公证。系统可能显示安全提示。请核对下载来源和 `SHA256SUMS.txt`，遇到系统限制时可使用浏览器版或从源码构建。
-
-[使用说明](https://github.com/xu-mengnan/Moye/blob/main/使用说明.txt) · [Mac 构建与文件关联](https://github.com/xu-mengnan/Moye/blob/main/desktop/macOS.md)
+升级前请把重要草稿保存成文件并备份。草稿和历史保存在当前设备，不跨客户端同步。Windows 版未做商业代码签名，macOS 版临时签名，未经 Apple 公证。请核对来源和 SHA256SUMS.txt。若系统限制运行，可用离线 HTML 或从源码构建。

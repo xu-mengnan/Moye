@@ -1,4 +1,6 @@
 import MarkdownIt from 'markdown-it'
+import { installMath } from './math.js'
+import { installCode, exportDiagrams } from './syntax.js'
 
 export const coverURI = 'moye://mountains'
 export const imageData = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/]+=*$/i
@@ -8,11 +10,13 @@ export function webImage(url) {
 }
 export const escapeHtml = s => String(s).replace(/[&<>"']/g, x => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[x]))
 function textOf(inline) {
-  return inline.children.map(t => ['code_inline','text'].includes(t.type) ? t.content : t.type.endsWith('break') ? ' ' : '').join('')
+  return inline.children.map(t => ['code_inline','text','math'].includes(t.type) ? t.content : t.type.endsWith('break') ? ' ' : '').join('')
 }
 
 export function markdownTools(imageSrc) {
   const md = new MarkdownIt({ html:false, breaks:true, linkify:true })
+  installMath(md)
+  installCode(md)
   const image = md.renderer.rules.image
   md.renderer.rules.image = (tokens, i, options, env, self) => {
     const t = tokens[i]
@@ -34,7 +38,7 @@ export function markdownTools(imageSrc) {
     }
     return self.renderToken(tokens,i,options)
   }
-  function parse(source, show) {
+  function parse(source, show, exporting=false) {
     const env = {}, headings = [], ids = new Set()
     let count = 0
     const tokens = md.parse(source, env)
@@ -75,9 +79,11 @@ export function markdownTools(imageSrc) {
         }
       }
     }
-    return {headings, count, html:md.renderer.render(tokens, md.options, env)}
+    if (exporting) return exportDiagrams(tokens).then(diagrams =>
+      md.renderer.render(tokens, md.options, {...env, diagrams, exporting}))
+    return md.renderer.render(tokens, md.options, env)
   }
-  return { analyze:source => parse(source, false), render:source => parse(source, true).html }
+  return { analyze:source => parse(source, false), render:(source, opts) => parse(source, true, opts?.exporting) }
 }
 
 export function decodeDocument(buffer) {

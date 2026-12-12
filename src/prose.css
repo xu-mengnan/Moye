@@ -23,6 +23,26 @@
 .prose code{font:.91em/1.65 var(--mono);padding:.13em .34em;color:var(--accent);background:var(--quiet);border-radius:4px}
 .prose pre{padding:1em 1.2em;border-radius:8px;white-space:pre-wrap;background:var(--quiet);line-height:1.55}
 .prose pre code{padding:0;color:inherit}
+.prose .code-block{position:relative}
+.copy-code{font:12px/1.2 var(--sans);color:var(--accent);background:var(--paper);height:24px;border:1px solid var(--line);border-radius:6px;user-select:none}
+.prose .code-block:has(.copy-code) pre{padding-top:2.35em}
+.prose .code-block .copy-code{position:absolute;right:.7em;top:.55em}
+.prose .diagram{margin:1em auto;text-align:center;break-inside:avoid}
+.prose .diagram img{display:block;margin:auto}
+.prose .diagram pre{text-align:left}
+.prose .diagram figcaption{color:var(--muted);font-size:.9em}
+.prose .katex-display{overflow-x:auto;overflow-y:hidden;padding:.12em 0}
+.prose .katex{white-space:normal}
+.prose .math-invalid{color:#bc693b}
+:root{--token-keyword:#8950a0;--token-string:#157057;--token-number:#9b5727;--token-name:#255da7}
+@media screen{
+  :root.dark{--token-keyword:#d6a5f3;--token-string:#90dac0;--token-number:#f3b37e;--token-name:#92bbf9}
+}
+.hljs-comment,.hljs-quote{color:var(--muted);font-style:italic}
+.hljs-keyword,.hljs-type,.hljs-selector-tag,.hljs-meta,.hljs-built_in{color:var(--token-keyword)}
+.hljs-string,.hljs-regexp,.hljs-addition,.hljs-template-variable{color:var(--token-string)}
+.hljs-number,.hljs-literal,.hljs-symbol,.hljs-deletion{color:var(--token-number)}
+.hljs-title,.hljs-name,.hljs-attr,.hljs-attribute,.hljs-selector-class,.hljs-selector-id{color:var(--token-name)}
 .prose :not(pre)>code{overflow-wrap:anywhere}
 .prose table{width:100%;border-spacing:0;border:1px solid var(--line);border-radius:8px;font-size:.94em;overflow:hidden}
 .prose th,.prose td{padding:.48em 1em;text-align:left;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -34,6 +54,8 @@
 .prose .cover{width:100%}
 .prose .missing{display:block;padding:1em;background:var(--quiet);border:1px dashed var(--line);border-radius:8px;color:var(--muted);text-align:center}
 @media print{
+  .copy-code{display:none}
+  .prose .code-block:has(.copy-code) pre{padding-top:1em}
   :root,:root.dark{--ink:#222;--muted:#596763;--accent:#216f60;--quiet:#f3f5f4;--wash:#f5f9f8;--line:#e4e6e5;--paper:white;color-scheme:light}
   .prose{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .prose tr,.prose blockquote{break-inside:avoid}

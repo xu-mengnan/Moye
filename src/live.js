@@ -1,6 +1,11 @@
 import { StateField, StateEffect } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
+import { formula } from './math.js'
+import { copyCode, highlightRanges, languageName } from './syntax.js'
+import { paintDiagrams } from './diagrams.js'
+
+export { mathLanguage } from './math.js'
 
 // All edits go through CodeMirror. Widgets are projections of the Markdown,
 // never an editable copy of it. Resolve positions on click: edits above a
@@ -44,6 +49,42 @@ class SymbolWidget extends WidgetType {
     return element
   }
   ignoreEvent() { return false }
+}
+
+class Copy extends WidgetType {
+  constructor(code) { super(); this.code = code }
+  eq(other) { return this.code === other.code }
+  toDOM() {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'copy-code'
+    button.textContent = '复制代码'
+    button.addEventListener('mousedown', event => event.preventDefault())
+    button.addEventListener('click', () => copyCode(button, this.code))
+    return button
+  }
+}
+
+class Preview extends WidgetType {
+  constructor(md, render, block) { super(); Object.assign(this, {md, render, block}) }
+  eq(other) { return this.md === other.md && this.block === other.block }
+  toDOM(view) {
+    const box = document.createElement(this.block ? 'div' : 'span')
+    box.className = 'prose live-preview'
+    const math = this.md.startsWith('$')
+    box.title = math ? '点击编辑公式' : '点击编辑图表'
+    if (math) {
+      const html = formula(this.md)
+      if (html) box.innerHTML = html
+      else box.textContent = this.md
+    } else {
+      box.innerHTML = this.render(this.md)
+      paintDiagrams(box, () => view.requestMeasure())
+    }
+    box.addEventListener('mousedown', event => event.preventDefault())
+    box.addEventListener('click', () => editAt(view, box, math ? 1 : this.md.indexOf('\n') + 1))
+    return box
+  }
 }
 
 class Picture extends WidgetType {
@@ -168,11 +209,30 @@ function decorate(state, first, last, render, imageSrc) {
       const checked = text(node)[1] !== ' '
       hide(a, b, new Check(checked))
       if (checked) mark(b, node.node.parent.to, 'live-done')
+    } else if (name === 'Math') {
+      const md = text(node)
+      const block = md.startsWith('$$') && a === doc.lineAt(a).from && b === doc.lineAt(b).to
+      hide(a, b, new Preview(md, render, block), block)
+      return false
     } else if (name === 'HorizontalRule') {
       hide(a, b, rule)
     } else if (name === 'FencedCode' || name === 'CodeBlock') {
       lines(a, b, 'live-fenced')
       if (name === 'FencedCode') {
+        const info = node.node.getChild('CodeInfo')
+        const lang = info ? languageName(text(info)) : ''
+        const body = node.node.getChild('CodeText')
+        const start = doc.lineAt(a)
+        if (lang === 'mermaid' && body && a === start.from && doc.lineAt(b).to === b &&
+            node.node.lastChild.name === 'CodeMark') {
+          hide(a, b, new Preview(text(node), render, true), true)
+          return false
+        }
+        if (body) {
+          const code = text(body)
+          highlightRanges(code, lang, (left, right, cls) => mark(body.from + left, body.from + right, cls))
+          ranges.push(Decoration.widget({widget:new Copy(code), side:1}).range(start.to))
+        }
         for (let n = node.node.firstChild; n; n = n.nextSibling) {
           if (n.name === 'CodeMark') {
             line(doc.lineAt(n.from).from, 'live-fence-edge')

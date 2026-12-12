@@ -27,6 +27,7 @@ trap 'rm -rf -- "$work"' EXIT
 app="$work/$product.app"
 plist="$app/Contents/Info.plist"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp LICENSE "$app/Contents/Resources/LICENSE"
 cp src-tauri/icons/icon.icns "$app/Contents/Resources/icon.icns"
 python3 desktop/notices.py --target aarch64-apple-darwin --target x86_64-apple-darwin \
   --output "$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"

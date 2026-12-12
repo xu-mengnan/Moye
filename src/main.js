@@ -4,12 +4,19 @@ import { createEditor } from './editor.js'
 import { draft, library, preferences, remember } from './library.js'
 import { markdownTools, fileName, coverURI, escapeHtml as esc, imageData, webImage } from './markdown.js'
 import { openFiles, importFile, saveFile, exportPage, photoData, mountain, portable } from './files.js'
-import { desktop, native, parseNative, pathKey, pendingEdits, documentImages, recentDocuments, writeNative } from './native.js'
+import { desktop, native, parseNative, pathKey, pendingEdits, documentImages, recentDocuments } from './native.js'
+import { versionArchive, needsSave } from './history.js'
+import { insertPhoto, saveWithAssets } from './assets.js'
+import { createWorkspace } from './workspace.js'
+import { bindCopy } from './syntax.js'
 import { localImages } from './local-images.js'
 
 const app = $('#app'), reader = $('#reader'), article = $('#reader article')
 const narrow = matchMedia('(max-width:900px)')
-const prefs = {font:'sans',width:'792',zoom:100,remote:false,dark:false, ...preferences('settings',{})}
+const archive=versionArchive()
+const checkpoints=new Map()
+let workspace
+const prefs = {images:'folder', history:true, font:'sans',width:'792',zoom:100,remote:false,dark:false, ...preferences('settings',{})}
 function imageSrc(url) {
   if (url === coverURI) return mountain
   if (imageData.test(url)) return url
@@ -19,7 +26,7 @@ function imageSrc(url) {
 const {render,analyze} = markdownTools(imageSrc)
 let store, docs, current, editor, mode = 'live', lastMode = 'live'
 let headings=[], analysisTimer, selectedDoc, rendering = 0
-let closing=false, ready=false, opening=Promise.resolve(), lastCaption=''
+let printing=false, closing=false, ready=false, opening=Promise.resolve(), lastCaption=''
 
 function appearance() {
   const root = document.documentElement
@@ -42,31 +49,37 @@ function updateStatus() {
   const failed = state === 'error'
   const el = $('.save-state')
   const onDisk = (current.path || current.handle) && current.disk===current.text
-  const note = failed ? '草稿保存失败' : onDisk ? '已保存到文件' : state==='saving' ? '暂存中…' : current.path ? '修改未写入文件' : '草稿已保存'
+  const modified = needsSave(current)
+  const note = failed ? '草稿保存失败' : onDisk ? '已保存到文件' : state==='saving' ? '暂存中…' : (current.path || current.handle) ? '未写入文件' : '仅本地草稿'
   el.innerHTML = icon(failed?'close':state==='saving'?'clock':'ok') + note
+  el.setAttribute('aria-label',note)
+  el.dataset.brief=failed?'失败':onDisk?'已保存':state==='saving'?'暂存中':(current.path||current.handle)?'未保存':'草稿'
   el.title = failed ? '请立即保存到文件' : onDisk ? (current.path || '当前内容已写入磁盘') : '本地草稿仅供恢复，点击保存写入文件'
-  el.classList.toggle('warn',failed || pendingEdits(current))
+  el.classList.toggle('warn',failed || modified)
   if (failed) toast('无法保存本地草稿，请立即保存到文件')
-  const title = ((current.path || current.handle) && !onDisk ? '● ' : '') + current.name + ' · 墨页'
+  const title = (modified ? '● ' : '') + current.name + ' · 墨页'
   if (lastCaption!==title) {
     document.title=lastCaption=title
     if (desktop) native('caption',{title}).catch(error)
   }
-  if (desktop) $('#doclist .active')?.classList.toggle('modified',pendingEdits(current))
+  $('#doclist .active')?.classList.toggle('modified',modified)
+  workspace?.status()
 }
 
 function list() {
   const q = $('#filter').value.trim().toLowerCase()
   $('#doclist').innerHTML = docs.map((d,i) => {
-    if (q && !(d.path || d.name).toLowerCase().includes(q)) return ''
+    if (q && !(d.path || d.relativePath || d.name).toLowerCase().includes(q)) return ''
     const name = esc(d.name)
-    const dir = d.path ? '<small>'+esc(d.path.split(/[\\/]/).slice(0,-1).filter(Boolean).slice(-2).reverse().join('  ·  '))+'</small>' : ''
-    return '<div class="row'+(d===current?' active':'')+(d.path?' local':'')+(pendingEdits(d)?' modified':'')+'"><button data-action="switch" data-i="'+i+'" title="'+esc(d.path||d.name)+'">'+
+    const path=d.path || d.relativePath
+    const dir = path ? '<small>'+esc(path.split(/[\\/]/).slice(0,-1).filter(Boolean).slice(-2).reverse().join('  ·  '))+'</small>' : ''
+    return '<div class="row'+(d===current?' active':'')+(path?' local':'')+(needsSave(d)?' modified':'')+'"><button data-action="switch" data-i="'+i+'" title="'+esc(path||d.name)+'">'+
       icon('file')+'<span>'+name+dir+'</span></button><button data-i="'+i+'" class="icon-btn" title="文档选项" aria-label="'+name+' 的选项" data-action="docmenu">'+icon('more')+'</button></div>'
   }).join('') || '<p class="empty">没有匹配的文档</p>'
   $('#filename').innerHTML = '<span>'+esc(current.name)+'</span>'+icon('down')
   $('#filename').title=current.path || '重命名草稿'
   updateStatus()
+  workspace?.sync()
 }
 
 function position() {
@@ -100,7 +113,23 @@ function refresh() {
   }
   position()
 }
+function checkpoint(doc,text,reason) {
+  if (!prefs.history) return
+  return archive.add(doc,text,reason).catch(()=>toast('无法写入本地历史版本，请保留文件备份'))
+}
+function finishCheckpoint(doc) {
+  if (!checkpoints.has(doc)) return
+  clearTimeout(checkpoints.get(doc))
+  checkpoints.delete(doc)
+  return checkpoint(doc,doc.text,'自动记录')
+}
 function changed(text) {
+  if (prefs.history && !checkpoints.has(current)) {
+    const doc=current
+    if (doc.text) checkpoint(doc,doc.text,'编辑前')
+    checkpoints.set(doc,setTimeout(()=>finishCheckpoint(doc),60000))
+  }
+  if (!current.path && !current.handle) current.changedDraft=true
   current.text = text
   store.schedule(current)
   clearTimeout(analysisTimer)
@@ -150,6 +179,7 @@ function redrawImages() {
 function show(doc, focus=false) {
   if (doc!==current) {
     if (current) {
+      finishCheckpoint(current)
       current.readTop = reader.scrollTop
       editor.saveView(current)
       store.flushAll()
@@ -181,6 +211,7 @@ function attach(doc) {
   })
 }
 function detach(doc) {
+  doc.changedDraft=true
   doc.imageBase=doc.path
   doc.path=doc.version=doc.disk=doc.handle=null
   doc.name=doc.name.replace(/(\.[^.]+)$/,'（恢复副本）$1')
@@ -254,20 +285,21 @@ async function requestClose() {
   if (docs.some(d=>d.writing)) return toast('正在保存，请稍候再退出')
   closing=true
   try {
-    const dirty=docs.filter(pendingEdits)
+    const dirty=docs.filter(needsSave)
     if (dirty.length) {
       const choice=await modal('退出前保存修改？',
-        '<p>'+dirty.map(d=>esc(d.name)).join('、')+'</p><p>可以写回原文件，或保留本地草稿，下次打开时继续编辑。</p>'+
+        '<p>'+dirty.map(d=>esc(d.name)).join('、')+'</p><p>新稿将先选择保存位置。仅保留草稿时，内容只在本机应用内可用。</p>'+
         '<button class="secondary" value="keep" type="submit">仅保留本地草稿</button>','保存并退出')
       if (!choice) return
       if (choice.choice!=='keep') {
         for (const d of dirty) {
-          if (!d.loaded && !await activate(d)) return
-          if (pendingEdits(d) && !await save(false,d)) return
+          if (d.path && !d.loaded && !await activate(d)) return
+          if (needsSave(d) && !await save(false,d)) return
         }
-        if (docs.some(pendingEdits)) return toast('仍有未保存的修改')
+        if (docs.some(needsSave)) return toast('仍有未保存的修改')
       }
     }
+    await Promise.all([...checkpoints.keys()].map(finishCheckpoint))
     await store.flushAll()
     if (store.atRisk()) {
       if (!await modal('仍有草稿未写入','<p>退出可能丢失尚未保存的内容。</p>','仍然退出',true)) return
@@ -285,7 +317,7 @@ if (desktop) {
       if (!next || !doc || current!==doc || $('#dialog').open) return
       const [name,data]=next
       if (mode==='read') setMode(lastMode)
-      editor.block('!['+name.replace(/\.[^.]+$/,'').replace(/[\[\]\\\r\n]/g,'')+']('+data+')')
+      await placePhoto(doc,'!['+name.replace(/\.[^.]+$/,'').replace(/[\[\]\\\r\n]/g,'')+']('+data+')')
     }
   })
   window.addEventListener('moye-open',()=>{
@@ -334,15 +366,19 @@ async function rename(doc) {
   if (doc.name!==name) {
     doc.name = name
     doc.handle = null
+    doc.changedDraft=true
     store.schedule(doc)
     list()
   }
 }
 async function removeDoc(doc) {
   const verb=doc.path?'移除最近记录':'移除草稿'
-  if (!await modal(verb,'<p>确定移除「'+esc(doc.name)+'」吗？尚未保存到文件的修改会丢失。磁盘上的文件会保留。</p>',verb,true)) return
+  if (!await modal(verb,'<p>确定移除「'+esc(doc.name)+'」吗？尚未保存到文件的修改会丢失。本条记录的历史版本将清除，磁盘上的文件会保留。</p>',verb,true)) return
   if (!await store.flush(doc,true)) return toast('移除失败，请确认草稿未在其他窗口中修改')
   if (doc.path) await native('forget',{path:doc.path})
+  clearTimeout(checkpoints.get(doc))
+  checkpoints.delete(doc)
+  await archive.clear(doc.id).catch(()=>toast('未能清除本地历史，请检查浏览器存储'))
   doc.images?.dispose()
   docs.splice(docs.indexOf(doc),1)
   if (doc===current) {
@@ -352,8 +388,9 @@ async function removeDoc(doc) {
   } else list()
 }
 
-async function receive(file,handle) {
+async function receive(file,handle,relativePath) {
   const doc = await importFile(file,handle)
+  doc.relativePath=relativePath
   for (const other of docs) {
     if (handle && other.handle && await handle.isSameEntry(other.handle)) {
       if (other.text !== doc.text && other.text !== other.disk) {
@@ -364,6 +401,7 @@ async function receive(file,handle) {
       if (other.text===doc.text) { show(other);return }
       other.handle = null
     }
+    if (relativePath && other.relativePath!==relativePath) continue
     if (!other.handle && other.name===doc.name && other.text===doc.text) {
       Object.assign(other,{handle,stamp:doc.stamp,bytes:doc.bytes,disk:doc.disk,eol:doc.eol,bom:doc.bom})
       show(other)
@@ -376,10 +414,11 @@ async function receive(file,handle) {
 async function save(as,doc=current) {
   if (doc.writing) return
   doc.writing = true
+  const prior=doc.disk, snapshot=doc.text
   try {
     const conflict = () => modal('原文件已更新或移走','<p>「'+esc(doc.name)+'」在打开后发生了变化。请另存到新位置，保留两份内容。</p>','另存为')
     if (desktop) {
-      const result=await writeNative(doc,as,portable,conflict)
+      const result=await saveWithAssets(doc,as,portable,conflict,prefs.images)
       if (!result) return false
       const old=doc.path
       const same=docs.find(d=>d!==doc && pathKey(d.path)===pathKey(result.path))
@@ -391,31 +430,47 @@ async function save(as,doc=current) {
           docs.splice(docs.indexOf(same),1)
         }
       }
-      Object.assign(doc,result,{imageBase:null})
+      const {changes,assetWarning,...written}=result
+      Object.assign(doc,written,{imageBase:null,changedDraft:false})
+      if (old!==result.path) attach(doc)
+      if (changes?.length && doc.text===snapshot) {
+        if (doc===current) editor.view.dispatch({changes})
+        else {
+          if (doc.state) doc.state=doc.state.update({changes}).state
+          doc.text=doc.disk
+        }
+      }
+      if (prior!=null && prior!==doc.disk) checkpoint(doc,prior,'保存前')
+      checkpoint(doc,doc.disk,'已保存')
       if (old!==result.path) {
-        attach(doc)
         if (old && !docs.some(d=>d.path===old)) docs.push({...draft(old.split(/[\\/]/).pop()),path:old})
         if (current===doc) redrawImages()
       }
       store.schedule(doc)
       list()
-      toast('已保存到 '+result.path)
+      toast('已保存到 '+result.path+(assetWarning?' · '+assetWarning:''))
       return true
     }
     const result = await saveFile(doc,as,conflict)
     if (result) {
+      if(prior!=null && prior!==doc.text) checkpoint(doc,prior,'保存前')
+      checkpoint(doc,doc.handle?doc.disk:doc.text,doc.handle?'已保存':'下载副本')
       store.schedule(doc)
       list()
       toast(result)
     }
   } finally {doc.writing=false}
 }
+async function placePhoto(doc,markdown) {
+  const md = desktop ? await insertPhoto(doc,markdown,prefs.images,toast) : markdown
+  if(doc===current && mode!=='read') editor.block(md)
+}
 async function photo(file) {
   if (!file) return
   if (mode==='read') setMode(lastMode)
   const doc = current
   const md = await photoData(file)
-  if (doc===current && mode!=='read') editor.block(md)
+  if (doc===current && mode!=='read') await placePhoto(doc,md)
 }
 async function insertLink() {
   const selection = editor.selected()
@@ -429,6 +484,53 @@ async function insertLink() {
   const label = (data.label || dest).replace(/[\[\]\\]/g,'\\$&')
   editor.replace('['+label+']('+dest.replace(/[\s()<>]/g,encode)+')')
   function encode(c) {return '%'+c.charCodeAt(0).toString(16)}
+}
+
+async function versions(doc) {
+  if (doc.writing) return toast('请等待文件保存完成')
+  const rows=await archive.list(doc.id).catch(()=>null)
+  if (!rows) return toast('历史版本需要可用的 IndexedDB 存储')
+  if (doc!==current) return
+  const date=t=>new Date(t).toLocaleString('zh-CN',{hour12:false})
+  const choices=rows.map(row=>'<option value="'+row.key+'">'+date(row.time)+' · '+row.reason+' · '+Math.ceil(row.size/1024)+' KB</option>').join('')
+  const result=modal('历史版本',
+    '<p>'+esc(doc.name)+' · '+rows.length+' 个版本</p>'+
+    (rows.length?'<label>选择版本<select name="version" id="revision">'+choices+'</select></label><pre id="preview"></pre>'+
+    '<button type="submit" value="clear" class="secondary">清除此文档的历史</button>':'<p>还没有历史版本。'+(prefs.history?'编辑或保存后会自动记录。':'可在设置中开启记录。')+'</p>')+
+    '<small>每篇最多 20 版，所有版本正文合计最多 100 MiB。仅在本机保存文本，不备份外部图片。恢复后按保存才写入文件。</small>'+
+    '<button type="submit" value="clear-all" class="erase-history">清除全部文档历史</button>',rows.length?'恢复到编辑区':'关闭')
+  const select=$('#revision')
+  if (select) {
+    select.onchange=async()=>{
+      const key=+select.value
+      const item=await archive.read(key).catch(()=>null)
+      if (!select.isConnected || key!==+select.value) return
+      $('#preview').textContent=item ? item.text.slice(0,8000)+(item.text.length>8000?'…（预览已截断）':'') : '版本已失效'
+    }
+    select.onchange()
+  }
+  const choice=await result
+  if (!choice || doc!==current) return
+  if (choice.choice==='clear' || choice.choice==='clear-all') {
+    const all=choice.choice==='clear-all'
+    if (!await modal('清除历史版本','<p>将永久清除'+(all?'全部文档':'当前文档')+'的本地历史。草稿和磁盘文件保持不变。</p>','确认清除',true)) return
+    for (const item of all?[...checkpoints.keys()]:[doc]) {
+      clearTimeout(checkpoints.get(item))
+      checkpoints.delete(item)
+    }
+    await archive.clear(all?null:doc.id)
+    return toast('已清除历史版本')
+  }
+  if (!choice.version) return
+  const item=await archive.read(+choice.version)
+  if (!item) return toast('版本已失效')
+  if (doc!==current || doc.writing) return
+  if (item.text===doc.text) return toast('当前内容与所选版本一致')
+  if (mode==='read') setMode(lastMode)
+  checkpoint(doc,doc.text,'恢复前')
+  if (item.refs) doc.photoRefs=[...item.refs]
+  editor.replace(item.text,0,0,0,editor.view.state.doc.length)
+  toast('已恢复到编辑区，可撤销。保存后才会写入文件')
 }
 
 async function action(id,button) {
@@ -451,7 +553,27 @@ async function action(id,button) {
       current.images = null
       redrawImages()
       return toast('已取消文件夹关联，图片文件未修改')
-    case 'print': window.print();return
+    case 'print': {
+      if (printing) return
+      const doc=current, text=doc.text
+      printing=true
+      try {
+        render(text)
+        await doc.images?.ready?.()
+        if (doc!==current) return
+        const html=await render(text,{exporting:true})
+        if(doc!==current || text!==doc.text) return toast('文稿已更改，请重新打印')
+        article.innerHTML=html
+        await Promise.allSettled([...article.querySelectorAll('img')].map(el=>el.decode()))
+        await document.fonts.ready
+        if (doc===current && text===doc.text) window.print()
+      } finally {
+        printing=false
+        if (mode==='read') article.innerHTML=render(current.text)
+        else article.replaceChildren()
+      }
+      return
+    }
     case 'switch': return activate(docs[button.dataset.i])
     case 'rename': return rename(current)
     case 'docrename': return rename(selectedDoc)
@@ -475,10 +597,11 @@ async function action(id,button) {
       return
     }
     case 'keys':return keyHelp()
+    case 'history': return versions(current)
     case 'settings': {
-      const values = await settingsForm(prefs)
+      const values = await settingsForm(prefs,desktop)
       if (!values) return
-      Object.assign(prefs,values,{remote:!!values.remote})
+      Object.assign(prefs,values,{remote:!!values.remote,history:!!values.history})
       appearance()
       redrawImages()
       return
@@ -494,7 +617,7 @@ async function action(id,button) {
       ['html','导出 HTML','source'],['print','打印 / 导出 PDF','print'],null,
       ...(!current.path ? [current.images ? ['detach','取消图片文件夹关联','folder'] : ['attach','关联图片文件夹…','folder']] : []),
       ['find','查找与替换','search'],['focus','专注模式','focus'],['keys','快捷键','keyboard'],
-      ['settings','设置','settings'],['licenses','开源许可','book']
+      ['history','历史版本','clock'],['settings','设置','settings'],['licenses','开源许可','book']
     ],'right')
     case 'licenses':return modal('开源许可','<pre>'+esc($('#notices').textContent)+'</pre>')
     case 'find':
@@ -508,6 +631,7 @@ async function action(id,button) {
   editor.format(id)
 }
 function listen() {
+  bindCopy(article)
   $('#filter').oninput = list
   $('#openFile').onchange = async e => {
     const files = Array.from(e.target.files)
@@ -560,7 +684,7 @@ function listen() {
       event.returnValue=true
     }
   })
-  window.addEventListener('beforeprint',() => {article.innerHTML=render(current.text)})
+  window.addEventListener('beforeprint',() => {if (!printing && mode!=='read') article.innerHTML=render(current.text)})
   window.addEventListener('afterprint',() => {if(mode!=='read') article.replaceChildren()})
   reader.onscroll = () => {
     if (mode!=='read') return
@@ -590,6 +714,7 @@ async function start() {
   },updateStatus)
   docs = store.docs
   initUI(action)
+  workspace=createWorkspace({docs,active:()=>current,activate,queueOpen,receive,fresh,error,toast,flush:doc=>store.flush(doc)})
   editor = createEditor($('#editor'),render,imageSrc,changed,position)
   listen()
   const active = preferences('active','')

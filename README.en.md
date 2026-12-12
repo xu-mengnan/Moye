@@ -1,0 +1,43 @@
+<p align="center"><img width="72" src="desktop/icon.svg" alt="Moye"></p>
+
+<h1 align="center">墨页 Moye</h1>
+
+<p align="center">
+<a href="https://github.com/xu-mengnan/Moye/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/xu-mengnan/Moye?color=236f60"></a>
+<a href="https://github.com/xu-mengnan/Moye/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/xu-mengnan/Moye/total?color=236f60"></a>
+<a href="https://github.com/xu-mengnan/Moye/actions/workflows/build.yml"><img alt="Build" src="https://github.com/xu-mengnan/Moye/actions/workflows/build.yml/badge.svg"></a>
+<a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-236f60"></a>
+</p>
+
+A lightweight, local-first Markdown editor with a Chinese interface. Edit the line under your cursor and see the rest of the document typeset. No account or library import required.
+
+[Try Moye online](https://xu-mengnan.github.io/Moye/editor/) · [Website](https://xu-mengnan.github.io/Moye/) · [Releases](https://github.com/xu-mengnan/Moye/releases/latest) · [简体中文](README.md)
+
+![Moye displaying code, a flowchart and math](site/tech.png)
+
+## Download
+
+| Platform | Package | Getting started |
+| --- | --- | --- |
+| Windows 10 / 11 x64 | [Portable ZIP](https://github.com/xu-mengnan/Moye/releases/latest/download/Moye-Windows-x64.zip) | Extract and run 墨页.exe. Requires WebView2. |
+| macOS 13 or later | [Universal ZIP](https://github.com/xu-mengnan/Moye/releases/latest/download/Moye-macOS-universal.zip) | Extract and drag 墨页.app into Applications. |
+| Modern browsers | [Single HTML file](https://github.com/xu-mengnan/Moye/releases/latest/download/Moye-Offline.html) | Open locally. If write access is unavailable, save a downloaded copy. |
+
+The Windows binary is unsigned. The macOS app is ad hoc signed and has not been notarized by Apple. Check SHA256SUMS.txt on the release page. If your system blocks the app, try the browser version or build from source.
+
+## Writing with Moye
+
+- Open a folder or individual UTF-8 files. Switch tabs, browse the outline, edit Markdown, toggle tasks, search, replace and enter focus mode.
+- Copy highlighted code, typeset math with KaTeX and preview common Mermaid syntax using beautiful-mermaid. Some diagrams are unsupported.
+- On desktop, pasted images go into a sibling `.assets` directory by default. New drafts embed images until first save. Move the image folder with the document. The browser edition embeds inserted images.
+- Use Ctrl / ⌘ + S to save. Desktop saves check for external changes and stage writes in the same directory. Closing a tab keeps the local draft.
+- Preview and restore local versions via 更多操作 → 历史版本. Saving is a separate step. Up to 20 text snapshots per document, 100 MiB total. Drafts and versions do not sync across devices. Back up files before clearing storage.
+- Export standalone HTML with loaded local images or print to PDF. Remote images are off by default. Review embedded content before sharing.
+
+## Development
+
+Use Node.js 24. Run `npm ci`, `npm test`, then `npm run build`. To test in a disposable browser, run `npx playwright install chromium` and `npm run test:browser`. Run `npm run site` to stage the website in `output/pages/`.
+
+Native builds use Tauri 2 and Rust. Run `./desktop/build.ps1` with MSVC and the Windows SDK or `bash desktop/build-macos.sh` with Xcode tools. [Build guide](desktop/README.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Report a problem](https://github.com/xu-mengnan/Moye/issues/new/choose)
+
+Released under the [MIT License](LICENSE). Third-party notices are available in the editor and in the desktop packages.

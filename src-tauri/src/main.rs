@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod assets;
 mod files;
+mod workspace;
 use files::Document;
 use std::{
     collections::HashSet,
@@ -19,6 +21,7 @@ const STATE_ERROR: &str = "文件状态异常，请重新启动墨页";
 // of previously opened files are addressable through IPC. Never grant a tree.
 #[derive(Default)]
 struct Session {
+    workspace: workspace::Workspace,
     pending: Mutex<Vec<String>>,
     photos: Mutex<Vec<PathBuf>>,
     grants: Mutex<HashSet<String>>,
@@ -159,6 +162,26 @@ async fn image(
     files::image(Path::new(&path), &relative)
 }
 
+#[tauri::command]
+async fn asset_fingerprint(data: String) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(data.as_bytes()))
+}
+
+#[tauri::command]
+async fn save_image(
+    session: State<'_, Session>,
+    path: String,
+    data: String,
+) -> Result<String, String> {
+    session.check(&path)?;
+    let document = Path::new(&path);
+    if !document.is_file() || document.is_symlink() {
+        return Err("原文档已移动，请重新打开".into());
+    }
+    assets::store(document, &data)
+}
+
 fn suggested(name: &str, default: &str) -> String {
     name.rsplit(['/', '\\'])
         .next()
@@ -174,14 +197,18 @@ async fn save_doc(
     name: String,
     text: String,
     as_new: bool,
-) -> Result<Option<Document>, String> {
+    asset_spans: Option<Vec<[usize; 2]>>,
+) -> Result<Option<assets::Saved>, String> {
     let app = window.app_handle();
     let session = app.state::<Session>();
-    let doc = if let (false, Some(source), Some(expected)) =
+    let saved = if let (false, Some(source), Some(expected)) =
         (as_new, path.as_ref(), version.as_ref())
     {
         session.check(source)?;
-        files::save(Path::new(source), &text, Some(expected))?
+        assets::Saved {
+            doc: files::save(Path::new(source), &text, Some(expected))?,
+            replacements: vec![],
+        }
     } else {
         let mut dialog = window
             .dialog()
@@ -202,19 +229,23 @@ async fn save_doc(
         if dest.extension().is_none() {
             dest.set_extension("md");
         }
+        let spans = asset_spans.as_deref().unwrap_or_default();
+        if dest.is_symlink() {
+            return Err("请另存为普通文件".into());
+        }
         if dest.exists() {
             let existing = files::read(&dest)?;
             if path.as_ref() == Some(&existing.path) && version.as_ref() != Some(&existing.version)
             {
                 return Err("CONFLICT".into());
             }
-            files::save(&dest, &text, Some(&existing.version))?
+            assets::save_new(&dest, &text, Some(&existing.version), spans)?
         } else {
-            files::save(&dest, &text, None)?
+            assets::save_new(&dest, &text, None, spans)?
         }
     };
-    remember(app, &doc.path, true)?;
-    Ok(Some(doc))
+    remember(app, &saved.doc.path, true)?;
+    Ok(Some(saved))
 }
 #[tauri::command]
 async fn export_html(window: WebviewWindow, name: String, text: String) -> Result<bool, String> {
@@ -311,6 +342,10 @@ fn main() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            workspace::open_workspace,
+            workspace::workspace_entries,
+            workspace::workspace_open,
+            workspace::close_workspace,
             drain_paths,
             dropped_photo,
             recent_paths,
@@ -318,6 +353,8 @@ fn main() {
             open_dialog,
             read_doc,
             image,
+            asset_fingerprint,
+            save_image,
             save_doc,
             export_html,
             caption,

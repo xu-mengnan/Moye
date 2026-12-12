@@ -1,0 +1,53 @@
+name: 报告问题
+description: 编辑、预览、保存或启动时遇到了异常
+title: "[问题] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这里的内容将公开。请先移除用户名、真实路径、私人笔记和密钥。
+        涉及未授权访问或信息泄露，请改用[私密安全报告](https://github.com/xu-mengnan/Moye/security/advisories/new)。
+  - type: dropdown
+    id: client
+    attributes:
+      label: 使用哪种版本？
+      options:
+        - Windows 桌面版
+        - macOS 桌面版
+        - 单文件浏览器版
+        - 在线体验版
+        - 自行构建或其他
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 墨页版本和系统环境
+      description: 可在设置中查看版本。浏览器用户请同时填写浏览器名称和版本。
+      placeholder: 例如墨页 0.3.0，Windows 11 x64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎样可以复现？
+      description: 从打开软件开始写。涉及保存时请注明是新建、打开原文件还是另存为。
+      placeholder: |
+        1. 新建一个测试文档
+        2. 粘贴一张 PNG 图片
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 实际发生了什么？你期待什么结果？
+      description: 请尽量保留脱敏后的提示原文，并说明每次都会发生还是偶尔发生。
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: 最小示例或补充信息
+      description: 可选。请使用虚构的 Markdown 片段、脱敏截图或测试目录结构。不要上传原始笔记。

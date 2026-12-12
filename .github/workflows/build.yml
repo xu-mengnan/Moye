@@ -7,6 +7,8 @@ on:
         description: Prepare a draft release from this build
         type: boolean
         default: false
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -14,7 +16,23 @@ permissions:
   contents: read
 
 jobs:
+  browser:
+    name: Browser · offline smoke tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm test && npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
   macos:
+    if: github.event_name != 'push'
     name: macOS · Apple Silicon + Intel
     runs-on: macos-15
     timeout-minutes: 45
@@ -43,6 +61,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
   windows:
+    if: github.event_name != 'push'
     name: Windows · x64
     runs-on: windows-2025
     timeout-minutes: 45
@@ -82,7 +101,7 @@ jobs:
   draft:
     name: Verify assets and prepare a draft
     if: github.event_name == 'workflow_dispatch' && inputs.draft && github.ref == 'refs/heads/main'
-    needs: [macos, windows]
+    needs: [browser, macos, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

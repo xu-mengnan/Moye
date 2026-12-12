@@ -92,6 +92,10 @@
 }
 .moye-live .live-fence-edge:not(:has(.live-language, .live-md)) { line-height: .36 }
 .moye-live .live-language { color: var(--muted); font-size: .83em }
+.moye-live .live-fenced.live-first { min-height: 2.4em }
+.moye-live .live-fenced .copy-code { float: right; margin-top: -.15em }
+.moye-live .live-preview { cursor: text; white-space: normal }
+.moye-live .live-preview .diagram { margin: 0 }
 .moye-live .prose.live-table {
   white-space: normal;
   cursor: text;

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 私密报告安全问题
+    url: https://github.com/xu-mengnan/Moye/security/advisories/new
+    about: 涉及未授权访问或信息泄露时，请通过此入口私下反馈。
+  - name: 使用说明
+    url: https://github.com/xu-mengnan/Moye/blob/main/使用说明.txt
+    about: 查看安装、保存、图片和浏览器版的使用方式。

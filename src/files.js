@@ -96,13 +96,13 @@ export async function exportPage(doc, render) {
     render(doc.text)
     await doc.images.ready()
   }
-  const html = render(doc.text)
+  const html = await render(doc.text, {exporting:true})
   const body = doc.images?.embed ? await doc.images.embed(html) : html
   const page = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<meta name="referrer" content="no-referrer"><title>' + escapeHtml(title) + '</title>' +
     '<style>:root{--ink:#252c2d;--muted:#6a7774;--accent:#216f60;--quiet:#f3f5f4;--wash:#f1f7f5;--line:#e1e6e4;--mono:Consolas,monospace}' +
     'body{max-width:792px;margin:5vh auto;padding:0 5%;color:var(--ink);font:16px/1.85 system-ui,"Microsoft YaHei",sans-serif}' +
-    prose + '</style></head><body><article class="prose">' + body + '</article></body></html>'
+    prose + (html.includes('class="katex"') ? document.getElementById('katex-styles').textContent : '') + '</style></head><body><article class="prose">' + body + '</article></body></html>'
   if (desktop) return native('export_html',{name:title+'.html',text:page})
   download(title+'.html',page,'text/html')
   return true

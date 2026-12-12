@@ -165,6 +165,9 @@ dialog .option input{width:17px;height:17px}
 dialog .option select{font-size:13px;padding:5px}
 dialog kbd{font:12px var(--sans);background:var(--quiet);border-radius:4px;padding:3px 7px}
 dialog pre{font:12px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap}
+#revision{display:block;margin:6px 0;width:100%;font-size:13px}
+#preview{margin:12px 0;padding:12px;white-space:pre-wrap;height:clamp(90px,28vh,250px);overflow:auto;background:var(--rail);border-radius:8px}
+.erase-history{padding:0;color:var(--muted);font-size:12px;text-decoration:underline}
 dialog .danger{background:#b94339}
 #toast{z-index:20;position:fixed;left:50%;bottom:58px;transform:translateX(-50%);border-radius:9px;background:#263834;color:white;box-shadow:var(--shadow);padding:10px 19px;max-width:90vw;width:max-content;font-size:13.5px;pointer-events:none}
 .drag:after{content:"松开以打开文档或插入图片";display:grid;place-items:center;position:fixed;inset:12px;border-radius:16px;background:var(--wash);opacity:.95;color:var(--accent);z-index:30;font-size:18px;border:2px dashed var(--accent);pointer-events:none}
@@ -176,7 +179,9 @@ dialog .danger{background:#b94339}
   .context{gap:6px}
 }
 @media(max-width:1000px){
-  #focus,.save-state{font-size:0;gap:0}
+  #focus{font-size:0;gap:0}
+  .save-state{font-size:0;gap:3px}
+  .save-state:after{content:attr(data-brief);font-size:11px}
   #focus{padding:4px}
   #toolbar .icon-btn{width:29px}
   #toolbar .divider{margin:0 3px}
@@ -192,10 +197,12 @@ dialog .danger{background:#b94339}
 @media(max-width:680px){
   :root{--gutter:20px;--top:53px}
   .topbar,#tools{padding:0 8px;gap:5px}
-  .save-state,.operations [data-action=find],#encoding,#app #time,#filename .ico{display:none}
+  .operations [data-action=find],#encoding,#app #time,#filename .ico{display:none}
   .modes button,.operations [data-action=save]{font-size:0;gap:0;width:30px;padding:0}
   .operations [data-action=save]{border:none;margin:0}
   .context{gap:0}
+  .save-state .ico{display:none}
+  .save-state:after{font-size:10px;padding:0 2px}
   #filename{font-size:13px}
   .status{padding:0 12px;gap:10px}
   [data-mode=read] .scale{margin-left:auto}

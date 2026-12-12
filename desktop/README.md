@@ -21,4 +21,6 @@ python desktop/notices.py --target x86_64-pc-windows-msvc --output THIRD-PARTY-N
 python desktop/package.py
 ```
 
-脚本分别打包 Windows 版、离线浏览器版和源码。macOS 原生包由 Mac 构建脚本单独生成。在 GitHub Actions 手动运行 Build Moye 可以构建两个桌面版本。勾选 draft 后，工作流在两个平台的构建都通过时创建未公开的发行草稿，供维护者检查。
+脚本分别打包 Windows 版、离线浏览器版和源码。macOS 原生包由 Mac 构建脚本单独生成。在 GitHub Actions 手动运行 Build Moye 可以构建两个桌面版本。勾选 draft 后，工作流在浏览器测试和两个平台的构建都通过时创建未公开的发行草稿，供维护者检查。
+
+修改版本号时同步更新 package.json、package-lock.json、Cargo.toml、Cargo.lock、tauri.conf.json 和用户文档。检查发行附件后再发布，并在同一提交手动运行 Publish Moye site。网站可通过 `npm run build` 和 `npm run site` 构建到 `output/pages/`。工作流仅上传该目录。
