@@ -87,9 +87,10 @@ export function initUI(action,menuItems) {
     run(id)
   },true)
 }
+let dismissModal
 export function modal(title,content,confirm='',danger=false) {
   closeMenu(true)
-  if (dlg.open) dlg.close()
+  dismissModal?.()
   dlg.innerHTML = '<form><h2 id="dialog-title">'+esc(title)+'<button type="button" aria-label="关闭" class="icon-btn push" id="close">'+icon('close')+'</button></h2>'+
     content + (confirm ? '<footer><button class="secondary" type="button" id="cancel">取消</button><button type="submit" class="primary'+(danger?' danger':'')+'">'+esc(confirm)+'</button></footer>' : '') + '</form>'
   const form = dlg.querySelector('form')
@@ -101,9 +102,23 @@ export function modal(title,content,confirm='',danger=false) {
         e.clientY < bounds.top || e.clientY > bounds.bottom)) dlg.close()
   }
   return new Promise(resolve => {
-    let value
-    form.onsubmit = e => { e.preventDefault();value = Object.fromEntries(new FormData(form)); if (e.submitter?.value) value.choice=e.submitter.value;dlg.close() }
-    dlg.onclose = () => resolve(value)
+    // The close event can arrive a frame after the editor accepts input.
+    // Apply a confirmed action before that next input, and ignore a queued
+    // close event if another dialog has already opened in the same element.
+    function finish(value) {
+      dismissModal=null
+      dlg.onclose=null
+      if (dlg.open) dlg.close()
+      resolve(value)
+    }
+    dismissModal=()=>finish()
+    form.onsubmit = e => {
+      e.preventDefault()
+      const value=Object.fromEntries(new FormData(form))
+      if (e.submitter?.value) value.choice=e.submitter.value
+      finish(value)
+    }
+    dlg.onclose = () => {if (!dlg.open) finish()}
     dlg.showModal()
     const input = dlg.querySelector('input[autofocus]')
     if (input) input.select()
