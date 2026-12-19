@@ -1,6 +1,7 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
 import tableSmoke from './table-browser.mjs'
 import treeSmoke from './tree-browser.mjs'
 import foldingSmoke from './folding-browser.mjs'
@@ -11,10 +12,11 @@ import codeSmoke from './code-blocks-browser.mjs'
 import workspaceSearchSmoke from './workspace-search-browser.mjs'
 import assetSmoke from './asset-browser.mjs'
 import navigationSmoke from './navigation-browser.mjs'
+import recoverySmoke from './recovery-browser.mjs'
 import menubarSmoke, {selectMenu} from './menubar-browser.mjs'
 
 const browser=await chromium.launch({channel:process.env.MOYE_BROWSER || undefined})
-const url=new URL('../墨页.html',import.meta.url).href
+const url=process.env.MOYE_OFFLINE_PATH ? pathToFileURL(process.env.MOYE_OFFLINE_PATH).href : new URL('../墨页.html',import.meta.url).href
 const errors=[]
 const watch=async native=>{
   const page=await browser.newPage({viewport:{width:1380,height:900}})
@@ -26,6 +28,10 @@ const watch=async native=>{
     window.__TAURI__={core:{invoke:async (command,args)=>{
       window.calls.push(command)
       if(command==='save_doc') return {name:'笔记.md',path:'D:/笔记.md',text:args.text,version:'v1'}
+      if(command==='export_backup') {
+        window.backup=JSON.parse(args.text)
+        return 'D:/备份/'+args.name
+      }
       return []
     }}}
   })
@@ -86,6 +92,7 @@ try {
   console.log('PASS full-text search, hit selection and folder restoration')
   await assetSmoke(await watch())
   await navigationSmoke(await watch())
+  await recoverySmoke(await watch())
   await tableSmoke(await watch())
   console.log('PASS visual table editing')
   await foldingSmoke(await watch())
@@ -98,6 +105,10 @@ try {
   const close=()=>desktop.evaluate(()=>window.dispatchEvent(new Event('moye-close')))
   await desktop.locator('.file-tools [data-action="new"]').click()
   await desktop.keyboard.insertText('仅本地草稿')
+  await selectMenu(desktop,'file','backup')
+  await desktop.locator('#dialog footer .primary').click()
+  await desktop.locator('#toast').filter({hasText:/已备份 1 篇草稿到 D:\/备份\/墨页草稿-.*\.moye\.json/}).waitFor()
+  assert.deepEqual(await desktop.evaluate(()=>window.backup.documents.map(d=>d.text)),['仅本地草稿'])
   await desktop.setViewportSize({width:640,height:540})
   await desktop.locator('.save-state[data-brief="草稿"]').waitFor()
   await close()

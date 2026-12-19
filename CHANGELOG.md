@@ -1,5 +1,46 @@
 # 墨页更新记录
 
+## [v0.7.0](https://github.com/xu-mengnan/Moye/releases/tag/v0.7.0) · 2026-12-19
+
+这版集中改进保存与恢复。写作时可以让墨页自动保存原文件。误删一段话后，可以从旧稿中只取回这一段，保留后来改过的其他内容。换电脑前，还可以一次备份多篇本地草稿。
+
+[使用指南](docs/usage.md) · [隐私说明](https://github.com/xu-mengnan/Moye/blob/v0.7.0/docs/privacy.md)
+
+### 自动保存到原文件
+
+- 桌面版和支持文件写入的浏览器可在「工具 → 设置」开启，默认关闭。下一次编辑后，停止输入 3 秒自动尝试写回已有权限的文件。新稿请先手动保存，单纯打开文稿不会写回。
+- 原文件被其他程序修改、文件权限失效或写入失败时暂停，保留编辑内容。检查后请主动保存。后台不会弹出另存对话框或下载副本。清空整篇文稿或只留下空白时，需手动保存。
+- 修复了浏览器首次保存新稿后因默认换行格式而误判外部修改的问题。浏览器在提交写入前会再次核对原文件。其他程序仍可能在最后一次检查后写入。
+
+### 历史版本对比与选择性恢复
+
+- 桌面版和浏览器版都可以在「文件 → 历史版本」翻页预览全文，解决了以往只能看到前 8,000 个字符的问题。选择「对比当前」，逐处勾选后点「恢复所选」。例如，勾选早先写的出发地点，保留后来改过的返程日期。单行差异会标出改动范围。
+- 预览仍可整篇恢复。差异按行分组，超过 15 万行的文稿合为一处。恢复到编辑区后可一次撤销，自动保存会暂停，核对后按 Ctrl / ⌘ + S 写入文件。
+
+[查看恢复示例](https://github.com/xu-mengnan/Moye/blob/v0.7.0/docs/images/history.png)
+
+### 草稿备份与恢复
+
+- 在「文件 → 草稿备份与恢复」勾选本地草稿和未写回的文稿，点击「备份所选」。桌面版请另选新文件名，浏览器版会请求下载。
+- 选择「从备份恢复」并打开 `.moye.json`，勾选需要的文稿。导入会创建独立草稿，同名时自动改名，原稿与磁盘文件保留。
+- 每份明文备份上限为 1,000 篇、64 MiB，包含正文和嵌入图片。备份不包含历史记录和文件权限。请妥善保管备份，另行复制外部图片和已保存的文件。
+
+[查看备份示例](https://github.com/xu-mengnan/Moye/blob/v0.7.0/docs/images/backup.png)
+
+### 升级与兼容性
+
+原有 Markdown、草稿和历史记录无需迁移，自动保存需自行开启。桌面版、离线 HTML 和在线版分别保存本地数据。升级前请保存重要文稿并备份图片。回退到 [v0.6.0](https://github.com/xu-mengnan/Moye/releases/tag/v0.6.0) 前请先保存修改并退出。旧版不能直接导入新备份，已经写入磁盘的修改也不会随回退撤销。
+
+### 下载与安装
+
+- [Windows 10 / 11 x64](https://github.com/xu-mengnan/Moye/releases/download/v0.7.0/Moye-Windows-x64.zip) 解压后运行 `墨页.exe`，需要 WebView2。
+- [macOS 13+](https://github.com/xu-mengnan/Moye/releases/download/v0.7.0/Moye-macOS-universal.zip) 解压后将 `墨页.app` 拖入「应用程序」。
+- [浏览器离线版](https://github.com/xu-mengnan/Moye/releases/download/v0.7.0/Moye-Offline.html) 下载后用现代浏览器打开。
+
+Windows 版未做商业代码签名，macOS 版采用临时签名，未经 Apple 公证。请核对 [SHA-256 校验值](https://github.com/xu-mengnan/Moye/releases/download/v0.7.0/SHA256SUMS.txt)。
+
+[完整代码变更](https://github.com/xu-mengnan/Moye/compare/v0.6.0...v0.7.0)
+
 ## [v0.6.0](https://github.com/xu-mengnan/Moye/releases/tag/v0.6.0) · 2026-12-13
 
 常用操作从右上角的「…」移到了窗口顶部。现在可以从「文件」找回历史版本，从「视图」折叠长文，也可以按 **F10** 打开菜单，用方向键选择命令。

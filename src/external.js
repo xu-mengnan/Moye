@@ -2,6 +2,26 @@ import {native,parseNative} from './native.js'
 import {decodeDocument} from './markdown.js'
 import {compareDialog} from './comparison.js'
 
+// createWritable stages the bytes. Recheck the original before closing the
+// stream, too, in case it changed while the staged write was in progress.
+export async function writeHandle(doc,handle,data,snapshot,original) {
+  async function check() {
+    if (original && await diskUpdate(doc,true)) throw Error('CONFLICT')
+  }
+  await check()
+  const writer=await handle.createWritable()
+  try {
+    await writer.write(data)
+    await check()
+    await writer.close()
+  } catch (err) {
+    await writer.abort().catch(()=>{})
+    throw err
+  }
+  const file=await handle.getFile()
+  return {disk:snapshot,raw:data,handle,name:handle.name,stamp:file.lastModified,bytes:file.size}
+}
+
 export async function diskUpdate(doc,force=false) {
   if (doc.path) {
     const next=await native('peek_doc',{path:doc.path,version:doc.version})
@@ -10,10 +30,14 @@ export async function diskUpdate(doc,force=false) {
   if (!doc.handle) return null
   const file=await doc.handle.getFile()
   if (!force && file.lastModified===doc.stamp && file.size===doc.bytes) return null
-  const data=decodeDocument(await file.arrayBuffer())
+  const data=decodeDocument(await file.arrayBuffer(),true)
   const stamp=file.lastModified,bytes=file.size
-  if (doc.disk===data.text && !!doc.bom===data.bom && doc.eol===data.eol) {
-    if (doc.handle && doc.disk===data.text) Object.assign(doc,{stamp,bytes})
+  // Freshly saved drafts may have no explicit EOL. During the session keep
+  // the actual bytes' UTF-8 text, including mixed EOLs and exported artwork.
+  const matches=doc.raw!=null ? doc.raw===data.raw : doc.disk===data.text &&
+    !!doc.bom===data.bom && ((doc.eol || '\n')===data.eol || !data.text.includes('\n'))
+  if (matches) {
+    Object.assign(doc,{stamp,bytes})
     return null
   }
   return {...data,stamp,bytes,disk:data.text}
@@ -39,15 +63,15 @@ export function trackExternal({active,blocked,modal,toast,apply,saveCopy,status}
     if (changed && doc===active()) status()
   }
   async function check(doc,force) {
-    const {path,handle,version,disk}=doc
+    const {path,handle,version,disk,raw}=doc
     let next
     try { next=await diskUpdate(doc,force || !!doc.external) }
     catch (err) { next={error:err.message} }
-    if (path!==doc.path || handle!==doc.handle || version!==doc.version || disk!==doc.disk) return
+    if (path!==doc.path || handle!==doc.handle || version!==doc.version || disk!==doc.disk || raw!==doc.raw) return
     const old=doc.external
     if (!next) reset(doc)
     else if (!old || old.error!==next.error || old.version!==next.version ||
-        old.stamp!==next.stamp || old.text!==next.text) {
+        old.stamp!==next.stamp || old.raw!==next.raw || old.text!==next.text) {
       doc.external=next
       paint()
       if (doc===active()) status()
@@ -90,7 +114,7 @@ export function trackExternal({active,blocked,modal,toast,apply,saveCopy,status}
   window.addEventListener('focus',()=>poll(true))
   document.addEventListener('visibilitychange',()=>poll(true))
   setInterval(poll,4000)
-  return {poll,paint,reset,resolve,dismiss(){
+  return {poll,paint,reset,resolve,check,dismiss(){
     const doc=active()
     dismissed.set(doc,doc.external)
     paint()

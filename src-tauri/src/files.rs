@@ -218,6 +218,36 @@ pub fn save(path: &Path, text: &str, expected: Option<&str>) -> Result<Document,
     Ok(result)
 }
 
+/// Backups are independent exports. No document grant, recent entry or
+/// overwrite is needed, including when another file appears after the picker.
+pub fn export_backup(path: &Path, text: &str) -> Result<String, String> {
+    let name = path.file_name().and_then(|s| s.to_str()).ok_or(BAD_PATH)?;
+    let lower = name.to_ascii_lowercase();
+    if name.contains(':') || text.len() > 64 * 1024 * 1024 {
+        return Err("请检查备份名称和大小".into());
+    }
+    let mut dest = path.to_owned();
+    if !lower.ends_with(".moye.json") {
+        if lower.ends_with(".json") || lower.ends_with(".moye") {
+            dest.set_extension("moye.json");
+        } else {
+            dest.set_file_name(format!("{name}.moye.json"));
+        }
+    }
+    let dir = dest.parent().ok_or("无效的备份位置")?;
+    let mut temp = NamedTempFile::new_in(dir).map_err(write_error)?;
+    temp.write_all(text.as_bytes()).map_err(write_error)?;
+    temp.as_file().sync_all().map_err(write_error)?;
+    temp.persist_noclobber(&dest).map_err(|error| {
+        if error.error.kind() == ErrorKind::AlreadyExists {
+            "同名备份已存在，请换一个文件名".to_owned()
+        } else {
+            write_error(error.error)
+        }
+    })?;
+    display_path(&dest)
+}
+
 pub(crate) fn raster(ext: &str, data: &[u8]) -> Option<&'static str> {
     match ext {
         "png" if data.starts_with(b"\x89PNG\r\n\x1a\n") => Some("png"),
@@ -319,6 +349,24 @@ mod tests {
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
         assert_eq!(fs::read(&path).unwrap(), b"abc");
+    }
+
+    #[test]
+    fn exports_standalone_backup_without_clobbering_existing_files() {
+        let dir = tempdir().unwrap();
+        let dest = dir.path().join("项目 笔记.moye.json");
+        let other = dir.path().join("项目 笔记.json");
+        fs::write(&other, "已有文件").unwrap();
+        let data = "{\"format\":\"moye-drafts\",\"text\":\"🌳草稿\\n\"}";
+        let written = export_backup(&other, data).unwrap();
+        assert_eq!(Path::new(&written), dest);
+        assert_eq!(fs::read_to_string(&dest).unwrap(), data);
+        for name in ["项目 笔记", "项目 笔记.moye", "项目 笔记.moye.json"] {
+            assert!(export_backup(&dir.path().join(name), "其他内容").is_err());
+        }
+        assert_eq!(fs::read_to_string(&other).unwrap(), "已有文件");
+        assert_eq!(fs::read_to_string(&dest).unwrap(), data);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
     }
 
     #[test]

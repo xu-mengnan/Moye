@@ -7,11 +7,14 @@ import { markdownTools, fileName, coverURI, escapeHtml as esc, imageData, webIma
 import { openFiles, importFile, saveFile, exportPage, photoData, mountain, portable } from './files.js'
 import { desktop, native, parseNative, pathKey, pendingEdits, documentImages, recentDocuments } from './native.js'
 import { versionArchive, needsSave } from './history.js'
+import { chooseRevision } from './history-dialog.js'
+import { backupDialog } from './backup-dialog.js'
 import { insertPhoto, saveWithAssets, retryImages, confirmImages } from './assets.js'
 import { repairMovedImages } from './asset-moves.js'
 import { parseLocalLink, findHeading, siblingPath } from './links.js'
 import { captureView, storeView, readView, restoreSelection, forgetView } from './view-state.js'
 import { trackExternal } from './external.js'
+import { autoSave,writeBack } from './autosave.js'
 import { EditorView } from '@codemirror/view'
 import { createWorkspace } from './workspace.js'
 import { bindCopy } from './syntax.js'
@@ -24,7 +27,7 @@ const narrow = matchMedia('(max-width:900px)')
 const archive=versionArchive()
 const checkpoints=new Map()
 let workspace,external,viewTimer
-const prefs = {images:'folder', history:true, font:'sans',width:'792',zoom:100,remote:false,dark:false, ...preferences('settings',{})}
+const prefs = {images:'folder', history:true, autosave:false, font:'sans',width:'792',zoom:100,remote:false,dark:false, ...preferences('settings',{})}
 function imageSrc(url) {
   if (url === coverURI) return mountain
   if (imageData.test(url)) return url
@@ -34,7 +37,23 @@ function imageSrc(url) {
 const {render,analyze} = markdownTools(imageSrc)
 let store, docs, current, editor, mode = 'live', lastMode = 'live'
 let headings=[], analysisTimer, selectedDoc, rendering = 0
-let printing=false, closing=false, ready=false, opening=Promise.resolve(), lastCaption=''
+let printing=false, closing=false, backingUp=false, ready=false, opening=Promise.resolve(), lastCaption=''
+const autosave=autoSave({
+  enabled:()=>prefs.autosave===true,
+  blocked:doc=>closing || backingUp || workspace.busy() || document.querySelector('dialog[open]') ||
+    (doc===current && editor.view.composing) || store.state(doc)==='saving' || docs.some(d=>d.writing),
+  write:snapshot=>writeBack(snapshot,portable),
+  async committed(doc) {
+    external.reset(doc)
+    await store.flush(doc)
+    if (doc!==current) list()
+  },
+  failed(doc,reason) {
+    toast(doc.name+' 自动保存暂停 · '+reason+'，请检查后手动保存')
+    external.check(doc,true).catch(error)
+  },
+  status:doc=>{if (doc===current) updateStatus()}
+})
 
 function appearance() {
   const root = document.documentElement
@@ -59,11 +78,17 @@ function updateStatus() {
   const onDisk = (current.path || current.handle) && current.disk===current.text
   const modified = needsSave(current)
   const outside=current.external && (current.external.error?'文件不可用':'外部已修改')
-  const note = failed ? '草稿保存失败' : outside || (onDisk ? '已保存到文件' : state==='saving' ? '暂存中…' : (current.path || current.handle) ? '未写入文件' : '仅本地草稿')
-  el.innerHTML = icon(failed?'close':state==='saving'?'clock':'ok') + note
+  const auto=autosave.state(current)
+  const [note,brief,hint] = failed ? ['草稿保存失败','失败','请立即保存到文件'] :
+    outside ? [outside,'待检查','选择「工具 → 检查外部修改」'] :
+    auto || (onDisk ? ['已保存到文件','已保存',current.path || '当前内容已写入磁盘'] :
+      state==='saving' ? ['暂存中…','暂存中','正在保存本地草稿'] :
+      current.path || current.handle ? ['未写入文件','未保存','请手动保存到文件'] :
+      ['仅本地草稿','草稿','本地草稿仅供恢复，点击保存写入文件'])
+  el.innerHTML = icon(failed?'close':auto || state==='saving'?'clock':'ok') + note
   el.setAttribute('aria-label',note)
-  el.dataset.brief=failed?'失败':outside?'待检查':onDisk?'已保存':state==='saving'?'暂存中':(current.path||current.handle)?'未保存':'草稿'
-  el.title = failed ? '请立即保存到文件' : outside ? '选择「工具 → 检查外部修改」' : onDisk ? (current.path || '当前内容已写入磁盘') : '本地草稿仅供恢复，点击保存写入文件'
+  el.dataset.brief=brief
+  el.title=hint
   el.classList.toggle('warn',failed || modified || !!outside)
   if (failed) toast('无法保存本地草稿，请立即保存到文件')
   const title = (modified ? '● ' : '') + current.name + ' · 墨页'
@@ -144,6 +169,7 @@ function changed(text) {
   if (!current.path && !current.handle) current.changedDraft=true
   current.text = text
   current.closedBlocks?.clear()
+  autosave.schedule(current)
   store.schedule(current)
   clearTimeout(analysisTimer)
   analysisTimer = setTimeout(refresh,text.length > 150000 ? 430 : 130)
@@ -161,7 +187,7 @@ function setMode(next, changedDoc=false) {
   mode = next
   if (next!=='read') lastMode = next
   app.dataset.mode = mode
-  for (const b of $$('.modes button')) b.setAttribute('aria-pressed',b.dataset.action===mode)
+  for (const b of $$('.topbar .modes button')) b.setAttribute('aria-pressed',b.dataset.action===mode)
   $('#editor').hidden = mode==='read'
   reader.hidden = mode!=='read'
   if (mode==='read') {
@@ -255,6 +281,7 @@ function attach(doc) {
   })
 }
 function detach(doc) {
+  autosave.cancel(doc)
   external?.reset(doc)
   doc.changedDraft=true
   doc.imageBase=doc.path
@@ -277,6 +304,7 @@ async function moved(from,to,directory,scope) {
     }
   }
   for (const {doc,changes} of plan.moved) {
+    if (needsSave(doc)) autosave.pause(doc,'文件已移动，请确认新位置')
     Object.assign(doc,changes)
     external.reset(doc)
     if (doc.loaded || doc.images) attach(doc)
@@ -369,6 +397,7 @@ async function requestClose() {
   if (workspace?.busy()) return toast('正在整理文件，请稍后再退出')
   closeTable()
   if ($('#dialog').open) {$('#dialog').close();return}
+  if (backingUp) return toast('请等待草稿操作完成')
   if (document.querySelector('dialog[open]')) {document.querySelector('dialog[open]').close();return}
   if (docs.some(d=>d.writing)) return toast('正在保存，请稍候再退出')
   closing=true
@@ -537,6 +566,7 @@ async function openDocumentLink(url) {
 }
 
 async function rename(doc) {
+  if (doc.writing) return toast('请等待文件保存完成')
   if (doc.path) {
     const result=await modal('文档位置','<p>'+esc(doc.path)+'</p><small>另存后会切换到新文件，原文件保留。</small>','另存为…')
     if (result && await activate(doc)) return save(true,current)
@@ -548,6 +578,7 @@ async function rename(doc) {
   const name = fileName(result.name)
   if (doc.name!==name) {
     doc.name = name
+    autosave.cancel(doc)
     doc.handle = null
     doc.changedDraft=true
     store.schedule(doc)
@@ -555,8 +586,10 @@ async function rename(doc) {
   }
 }
 async function removeDoc(doc) {
+  if (doc.writing) return toast('请等待文件保存完成')
   const verb=doc.path?'移除最近记录':'移除草稿'
   if (!await modal(verb,'<p>确定移除「'+esc(doc.name)+'」吗？尚未保存到文件的修改会丢失。本条记录的历史版本将清除，磁盘上的文件会保留。</p>',verb,true)) return
+  autosave.cancel(doc)
   if (!await store.flush(doc,true)) return toast('移除失败，请确认草稿未在其他窗口中修改')
   forgetView(doc.id)
   if (doc.path) await native('forget',{path:doc.path})
@@ -588,7 +621,7 @@ async function receive(file,handle,relativePath) {
     }
     if (relativePath && other.relativePath!==relativePath) continue
     if (!other.handle && other.name===doc.name && other.text===doc.text) {
-      Object.assign(other,{handle,stamp:doc.stamp,bytes:doc.bytes,disk:doc.disk,eol:doc.eol,bom:doc.bom})
+      Object.assign(other,{handle,stamp:doc.stamp,bytes:doc.bytes,disk:doc.disk,raw:doc.raw,eol:doc.eol,bom:doc.bom})
       show(other)
       return
     }
@@ -609,6 +642,7 @@ async function applyExternal(doc,data,text) {
     if (doc!==current || before!==doc.text) throw Error('编辑内容已变化，请重新对比')
   }
   const {text:disk,...base}=data
+  autosave.pause(doc,'请确认合并结果')
   checkpoint(doc,before,'外部更新前')
   checkpoint(doc,disk,'磁盘版本')
   Object.assign(doc,base,{disk})
@@ -625,7 +659,13 @@ async function applyExternal(doc,data,text) {
 }
 async function save(as,doc=current) {
   if (workspace?.busy()) return toast('正在整理文件，请稍后再保存')
+  const pending=autosave.pending(doc)
+  if (pending) {
+    await pending
+    if (!as && doc.text===doc.disk) return true
+  }
   if (doc.writing) return
+  autosave.cancel(doc)
   doc.writing = true
   const prior=doc.disk, snapshot=doc.text
   try {
@@ -646,6 +686,7 @@ async function save(as,doc=current) {
       }
       const {changes,assetWarning,...written}=result
       Object.assign(doc,written,{imageBase:null,changedDraft:false})
+      autosave.manual(doc)
       if (old!==result.path) attach(doc)
       if (changes?.length && doc.text===snapshot) {
         if (doc===current) editor.view.dispatch({changes})
@@ -667,14 +708,19 @@ async function save(as,doc=current) {
     }
     const result = await saveFile(doc,as,conflict)
     if (result) {
-      if (doc.handle) external.reset(doc)
-      if(prior!=null && prior!==doc.text) checkpoint(doc,prior,'保存前')
-      checkpoint(doc,doc.handle?doc.disk:doc.text,doc.handle?'已保存':'下载副本')
+      if (result.saved) {external.reset(doc);autosave.manual(doc)}
+      if(result.saved && prior!=null && prior!==doc.disk) checkpoint(doc,prior,'保存前')
+      checkpoint(doc,result.saved?doc.disk:doc.text,result.saved?'已保存':'下载副本')
       store.schedule(doc)
       list()
-      toast(result)
+      toast(result.message)
+      return result.saved
     }
-  } finally {doc.writing=false}
+  } finally {
+    doc.writing=false
+    if (snapshot!==doc.text && doc.text!==doc.disk) autosave.schedule(doc)
+    if (doc===current) updateStatus()
+  }
 }
 async function placePhoto(doc,markdown) {
   const md = desktop ? await insertPhoto(doc,markdown,prefs.images,toast) : markdown
@@ -713,25 +759,8 @@ async function versions(doc) {
   const rows=await archive.list(doc.id).catch(()=>null)
   if (!rows) return toast('历史版本需要可用的 IndexedDB 存储')
   if (doc!==current) return
-  const date=t=>new Date(t).toLocaleString('zh-CN',{hour12:false})
-  const choices=rows.map(row=>'<option value="'+row.key+'">'+date(row.time)+' · '+row.reason+' · '+Math.ceil(row.size/1024)+' KB</option>').join('')
-  const result=modal('历史版本',
-    '<p>'+esc(doc.name)+' · '+rows.length+' 个版本</p>'+
-    (rows.length?'<label>选择版本<select name="version" id="revision">'+choices+'</select></label><pre id="preview"></pre>'+
-    '<button type="submit" value="clear" class="secondary">清除此文档的历史</button>':'<p>还没有历史版本。'+(prefs.history?'编辑或保存后会自动记录。':'可在设置中开启记录。')+'</p>')+
-    '<small>每篇最多 20 版，所有版本正文合计最多 100 MiB。仅在本机保存文本，不备份外部图片。恢复后按保存才写入文件。</small>'+
-    '<button type="submit" value="clear-all" class="erase-history">清除全部文档历史</button>',rows.length?'恢复到编辑区':'关闭')
-  const select=$('#revision')
-  if (select) {
-    select.onchange=async()=>{
-      const key=+select.value
-      const item=await archive.read(key).catch(()=>null)
-      if (!select.isConnected || key!==+select.value) return
-      $('#preview').textContent=item ? item.text.slice(0,8000)+(item.text.length>8000?'…（预览已截断）':'') : '版本已失效'
-    }
-    select.onchange()
-  }
-  const choice=await result
+  if (doc.writing) return toast('请等待文件保存完成')
+  const choice=await chooseRevision(doc,rows,archive,prefs.history)
   if (!choice || doc!==current) return
   if (choice.choice==='clear' || choice.choice==='clear-all') {
     const all=choice.choice==='clear-all'
@@ -743,15 +772,15 @@ async function versions(doc) {
     await archive.clear(all?null:doc.id)
     return toast('已清除历史版本')
   }
-  if (!choice.version) return
-  const item=await archive.read(+choice.version)
-  if (!item) return toast('版本已失效')
-  if (doc!==current || doc.writing) return
-  if (item.text===doc.text) return toast('当前内容与所选版本一致')
+  if (choice.text==null) return
+  if (doc.writing || doc.text!==choice.snapshot) return toast('编辑内容已变化，请重新对比')
+  if (choice.text===doc.text) return toast('当前内容与所选版本一致')
   if (mode==='read') setMode(lastMode)
+  autosave.pause(doc,'请确认恢复的内容')
   checkpoint(doc,doc.text,'恢复前')
-  if (item.refs) doc.photoRefs=[...item.refs]
-  editor.replace(item.text,0,0,0,editor.view.state.doc.length)
+  doc.photoRefs=choice.refs || []
+  const caret=choice.caret ?? 0
+  editor.replace(choice.text,caret,caret,0,editor.view.state.doc.length)
   toast('已恢复到编辑区，可撤销。保存后才会写入文件')
 }
 
@@ -763,7 +792,7 @@ function menuItems(group) {
       ['new','新建文档','plus'],['open','打开文件…','file'],['openFolder','打开文件夹…','folder',mod+'+Shift+O'],null,
       ['save','保存','save'],['saveAs','另存为…','save'],
       ...(!desktop?[['download','下载 Markdown 副本','download']]:[]),
-      ['history','历史版本','clock'],null,
+      ['history','历史版本','clock'],['backup','草稿备份与恢复…','download'],null,
       ['html','导出 HTML','source'],['print','打印 / 导出 PDF','print']
     ]
     case 'edit': {
@@ -803,7 +832,7 @@ async function action(id,button) {
   }
   switch (id) {
     case 'back': case 'forward': return travel(id==='back')
-    case 'compare': return external.resolve(current)
+    case 'compare': return current.writing ? toast('请等待文件保存完成') : external.resolve(current)
     case 'dismissChange': return external.dismiss()
     case 'workspaceSearch': return workspace.search()
     case 'openFolder': return workspace.pick()
@@ -813,7 +842,7 @@ async function action(id,button) {
     case 'save': case 'saveAs': return save(id==='saveAs')
     case 'download': {
       const copy = {...current, handle:null}
-      return saveFile(copy,true,null,true).then(toast)
+      return saveFile(copy,true,null,true).then(result=>toast(result.message))
     }
     case 'html':
       if (await confirmImages(current,modal,()=>current) && await exportPage(current,render))
@@ -872,11 +901,26 @@ async function action(id,button) {
       return mode==='read' ? foldReader(article,id==='foldAll') : editor.foldAll(id==='foldAll')
     case 'keys':return keyHelp()
     case 'history': return versions(current)
+    case 'backup': {
+      if (backingUp || docs.some(d=>d.writing) || workspace.busy()) return toast('请等待文件操作完成')
+      backingUp=true
+      try {
+        const restored=await backupDialog(store)
+        if (restored) {
+          $('#filter').value=''
+          toggleSection('files',true)
+          show(restored)
+        }
+      } finally {backingUp=false}
+      return
+    }
     case 'settings': {
       const values = await settingsForm(prefs,desktop)
       if (!values) return
-      Object.assign(prefs,values,{remote:!!values.remote,history:!!values.history})
+      Object.assign(prefs,values,{remote:!!values.remote,history:!!values.history,autosave:!!values.autosave})
+      if (!prefs.autosave) autosave.stop()
       appearance()
+      updateStatus()
       redrawImages()
       return
     }
@@ -954,7 +998,7 @@ function listen() {
   document.addEventListener('visibilitychange',() => {if (document.hidden) {persistView();store.flushAll()}})
   window.addEventListener('beforeunload',event => {
     persistView()
-    if (store.atRisk() || docs.some(d=>d.writing)) {
+    if (store.atRisk() || backingUp || autosave.waiting() || docs.some(d=>d.writing)) {
       store.flushAll()
       event.preventDefault()
       event.returnValue=true
@@ -988,12 +1032,14 @@ async function start() {
   app.classList.toggle('no-side',narrow.matches)
   appearance()
   store = await library(doc => {
+    autosave.cancel(doc)
     doc.handle = null
     if (doc.path) {doc.path=null;doc.images?.dispose();doc.images=null}
     if (current) {list(); remember('active',current.id)}
     toast('检测到另一窗口的修改，已保留冲突副本')
   },updateStatus)
   docs = store.docs
+  for (const doc of docs) if (doc.dirty || doc.changedDraft) autosave.pause(doc,'请先确认恢复的草稿')
   initUI(action,group=>current && menuItems(group))
   workspace=createWorkspace({docs,modal,moved,locate,recordLocation,checkExternal:()=>external.poll(),
     busy:()=>closing,active:()=>current,activate,queueOpen,receive,fresh,error,toast,flush:doc=>store.flush(doc)})

@@ -3,7 +3,7 @@ import {draft} from './library.js'
 import mountain from './mountains.svg'
 import prose from './prose.css'
 import { desktop, native } from './native.js'
-import { diskUpdate } from './external.js'
+import { diskUpdate,writeHandle } from './external.js'
 
 export {mountain}
 const types = [{description:'Markdown 和文本',accept:{'text/markdown':['.md','.markdown','.mdown','.mkd','.mdx'],'text/plain':['.txt']}}]
@@ -23,7 +23,7 @@ export async function openFiles(input, receive) {
 export async function importFile(file,handle) {
   if (!/\.(?:md|markdown|mdown|mkd|mdx|txt)$/i.test(file.name)) throw Error('请选择 Markdown 或 TXT 文本文件')
   let data
-  try { data = decodeDocument(await file.arrayBuffer()) }
+  try { data = decodeDocument(await file.arrayBuffer(),!!handle) }
   catch { throw Error('文件无法读取，请确认它是 UTF-8 编码的文本') }
   return {...draft(file.name), ...data, handle, disk:data.text, stamp:file.lastModified, bytes:file.size}
 }
@@ -68,28 +68,19 @@ export async function saveFile(doc,as,conflict,downloadOnly=false) {
     catch (e) { if (!fallback(e)) throw e }
   }
   const snapshot = doc.text
-  const data = await portable(encodeDocument(doc))
+  const data = doc.handle && doc.raw!=null && snapshot===doc.disk ? doc.raw : await portable(encodeDocument(doc))
   if (!handle) {
     download(fileName(doc.name),data,'text/markdown')
-    return '已请求下载 Markdown 副本，请查看下载目录'
+    return {message:'已请求下载 Markdown 副本，请查看下载目录',saved:false}
   }
-  if (doc.handle && (handle===doc.handle || await handle.isSameEntry?.(doc.handle)) &&
-      await diskUpdate(doc,true).catch(()=>true)) throw Error('原文件已变化，请重新检查或选择其他位置')
-  const writer = await handle.createWritable()
+  const original=doc.handle && (handle===doc.handle || await handle.isSameEntry?.(doc.handle))
   try {
-    await writer.write(data)
-    await writer.close()
-  } catch (e) {
-    await writer.abort().catch(() => {})
-    throw e
+    Object.assign(doc,await writeHandle(doc,handle,data,snapshot,original))
+  } catch (err) {
+    if (err.message==='CONFLICT') throw Error('原文件已变化，请重新检查或选择其他位置')
+    throw err
   }
-  doc.disk = snapshot
-  doc.handle = handle
-  doc.name = handle.name
-  const info = await handle.getFile()
-  doc.stamp = info.lastModified
-  doc.bytes = info.size
-  return '已保存到 ' + doc.name
+  return {message:'已保存到 ' + doc.name,saved:true}
 }
 
 export async function exportPage(doc, render) {

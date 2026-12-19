@@ -130,7 +130,30 @@ export async function library(onConflict, onState) {
     for (const d of timers.keys()) flush(d)
     await Promise.all([...pending.values()])
   }
+  // An import creates independent drafts. Publish them to the UI only after
+  // the whole batch has been stored. add() cannot replace an existing key.
+  async function restore(batch) {
+    const rows=batch.map(({id,name,text,edited,eol,bom})=>({id,name,text,edited,eol,bom,changedDraft:true,rev:1}))
+    if (db) {
+      await transact(db,store=>{for (const row of rows) store.add(row)})
+    } else {
+      const added=[]
+      try {
+        for (const row of rows) {
+          const key=localKey+row.id
+          if (localStorage.getItem(key)!==null) throw Error('草稿编号重复')
+          localStorage.setItem(key,JSON.stringify(row))
+          added.push(key)
+        }
+      } catch (err) {
+        for (const key of added) localStorage.removeItem(key)
+        throw err
+      }
+    }
+    docs.unshift(...rows)
+    return rows
+  }
   const state = doc => errors.has(doc) ? 'error' : timers.has(doc) || pending.has(doc) ? 'saving' : 'ok'
   if (initial) await Promise.all(docs.map(d => flush(d)))
-  return { docs, schedule, flush, flushAll, state, atRisk:() => errors.size + pending.size + timers.size > 0 }
+  return { docs, schedule, flush, flushAll, restore, state, atRisk:() => errors.size + pending.size + timers.size > 0 }
 }

@@ -46,6 +46,13 @@ test('0.6.0 documents the six menus, keyboard access and white quill icon with v
   checkReleaseLinks(notes,'v0.5.0','v0.6.0')
 })
 
+test('0.7.0 covers opt-in saving, recovery and portable backup limits',()=>{
+  const notes=releaseNotes(log,'0.7.0')
+  for (const term of ['自动保存到原文件','默认关闭','历史版本对比','草稿备份与恢复','.moye.json','64 MiB'])
+    assert.ok(notes.includes(term))
+  checkReleaseLinks(notes,'v0.6.0','v0.7.0')
+})
+
 test('do not publish missing, duplicate, incomplete or stale release notes', () => {
   assert.throws(() => releaseNotes(log, '9999.0.0'))
   assert.throws(() => releaseNotes(log + '\n' + log, '0.3.0'))

@@ -19,7 +19,7 @@
 <a class="navbutton" href="editor/">在线体验</a></nav></header>
 <main>
 <section class="hero">
-<a class="news" href="https://github.com/xu-mengnan/Moye/releases/tag/v{{version}}"><b>v{{version}}</b> 顶部菜单栏与白底墨羽图标 ↗</a>
+<a class="news" href="https://github.com/xu-mengnan/Moye/releases/tag/v{{version}}"><b>v{{version}}</b> 自动保存、历史对比与草稿备份 ↗</a>
 <h1>打开即写，<em>落笔成章</em>。</h1>
 <p>一款轻量的中文 Markdown 编辑器。<br>无需登录，离线写作，直接保存到你的文件夹。</p>
 <div class="actions"><a href="#download" class="solid"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载墨页</a>
@@ -52,7 +52,9 @@
 <details><summary>浏览器里可以整理文件夹吗？</summary><p>获得目录写入权限后可以新建文档和文件夹。恢复目录和检查外部修改需要浏览器支持并授予相应权限。只导入文件清单时，下次需重新选择文件夹。移动和重命名请使用桌面版。</p></details>
 <details><summary>移动笔记后，图片和链接会怎样？</summary><p>桌面版会列出需要调整图片路径的文档，确认后才更新引用。移动目录时最多检查 5,000 个条目，跳过大于 16 MiB 的未加载文档。请手动核对跳过的文档和笔记之间的普通链接。</p></details>
 <details><summary>在线体验会上传我的文档吗？</summary><p>编辑器在浏览器内处理文稿，不会把文档上传到服务器。打开网页时会连接 GitHub Pages。网络图片默认关闭，开启后会向图片所在网站发出请求。<a href="https://github.com/xu-mengnan/Moye/blob/main/docs/privacy.md">隐私说明</a></p></details>
-<details><summary>草稿保存在哪里？换电脑后还能找回吗？</summary><p>草稿和历史版本保存在本机应用或浏览器中，不跨设备同步。切换浏览器、清理存储或重装前，请使用 Ctrl / ⌘ + S 保存到文件。浏览器权限不足时会下载一份副本。</p></details>
+<details><summary>会自动保存到原文件吗？</summary><p>默认只暂存本地草稿。在「工具 → 设置」开启「自动保存到原文件」后，停笔 3 秒会尝试写回已授权的文件。新稿请先手动保存。清空全文、遇到外部修改或恢复旧稿时，请核对后按 Ctrl / ⌘ + S 保存。</p></details>
+<details><summary>误删了一段话，能单独找回来吗？</summary><p>选择「文件 → 历史版本」，找到旧稿，点「对比当前」。只勾选想找回的部分，点「恢复所选」。其他修改会保留，恢复结果可以撤销。确认后再保存。</p></details>
+<details><summary>草稿保存在哪里？换电脑后还能找回吗？</summary><p>草稿和历史版本保存在本机应用或浏览器中，不跨设备同步。换电脑前可用「文件 → 草稿备份与恢复」导出明文备份，在新设备上选择「从备份恢复」。原文件、外部图片和历史版本不在备份内，请另行保留重要内容。</p></details>
 <details><summary>怎样把带图的笔记分享给别人？</summary><p>在桌面版把文稿另存到新目录，保留「跨目录时复制本地图片」勾选项。把新文稿和同名 .assets 文件夹一起发给对方，也可以直接导出包含本地图片的 HTML。遇到缺图提示时，补回文件并切回窗口即可重试。</p></details>
 <details><summary>怎么反馈问题或参与开发？</summary><p>可以在 <a href="https://github.com/xu-mengnan/Moye/issues/new/choose">GitHub Issues</a> 提交问题和功能建议，或阅读<a href="https://github.com/xu-mengnan/Moye/blob/main/CONTRIBUTING.md">贡献指南</a>。请先从示例文档和截图中移除私人信息。</p></details>
 </section>

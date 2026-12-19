@@ -25,12 +25,11 @@ A lightweight, local-first Markdown editor with a Chinese interface. Edit the li
 
 The Windows binary is unsigned. The macOS app is ad hoc signed and has not been notarized by Apple. Check SHA256SUMS.txt on the release page. If your system blocks the app, try the browser version or build from source.
 
-## What's new in v0.6.0
+## What's new in v0.7.0
 
-Moye’s new icon shows a green feather on a white background. Commands from the former 更多操作 (More) menu now appear in the top menu bar alongside common editing tools. The toolbar and view mode buttons remain available.
-
-- **Mouse.** Click a menu to open it, then hover to switch between 文件 (File), 编辑 (Edit), 视图 (View), 搜索 (Search), 工具 (Tools) and 帮助 (Help).
-- **Keyboard.** Press F10 to open 文件 (File). Use ← and → to switch menus, ↑ and ↓ to select a command, Enter to run it and Esc to close the menu. See 帮助 → 快捷键 for other shortcuts.
+- **Optional autosave.** In 工具 → 设置, enable 自动保存到原文件 to write to authorized files after three seconds of inactivity. It defaults to off. Save manually after a conflict, a restore or clearing the entire document.
+- **Selective recovery.** Open 文件 → 历史版本 → 对比当前 to compare an earlier version with your current text. Choose individual changes to restore, then review and save. A single undo reverses the restore.
+- **Draft backup.** Use 文件 → 草稿备份与恢复 to export selected local drafts and unsaved edits to a plain-text `.moye.json` file. Importing creates independent drafts and preserves existing documents. Back up external images and saved files separately.
 
 ## Working with files and folders
 
@@ -48,6 +47,7 @@ Moye’s new icon shows a green feather on a white background. Commands from the
 - Click the arrow beside a heading to collapse a section, or choose 视图 → 折叠全部标题 to collapse all sections. Saving, printing and exporting always include the full text.
 - Type `/` at the beginning of a line to find templates for a table of contents, footnotes, highlights, superscripts, subscripts, front matter and GitHub alerts.
 - Open a folder or individual UTF-8 files. Switch tabs, browse the outline, edit Markdown, toggle tasks, search, replace and enter focus mode.
+- Press F10 to open the File menu. Use the arrow keys to navigate, Enter to run a command and Esc to close the menu. See 帮助 → 快捷键 for other shortcuts.
 - Copy highlighted code, typeset math with KaTeX and preview common Mermaid syntax using beautiful-mermaid. Some diagrams are unsupported.
 - On desktop, pasted images go into a sibling `.assets` directory by default. New drafts embed images until first save. Include the image folder when sharing the Markdown file. The browser edition embeds inserted images.
 - Use Ctrl / ⌘ + S to save. Desktop saves check for external changes and stage writes in the same directory. Closing a tab keeps the local draft.

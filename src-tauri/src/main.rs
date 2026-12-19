@@ -268,6 +268,26 @@ async fn save_doc(
     Ok(Some(saved))
 }
 #[tauri::command]
+async fn export_backup(
+    window: WebviewWindow,
+    name: String,
+    text: String,
+) -> Result<Option<String>, String> {
+    let choice = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("备份草稿")
+        .set_file_name(suggested(&name, "墨页草稿.moye.json"))
+        .add_filter("墨页草稿备份", &["json"])
+        .blocking_save_file();
+    let Some(choice) = choice else {
+        return Ok(None);
+    };
+    let dest = choice.into_path().map_err(|_| "请选择本地文件")?;
+    files::export_backup(&dest, &text).map(Some)
+}
+#[tauri::command]
 async fn export_html(window: WebviewWindow, name: String, text: String) -> Result<bool, String> {
     let choice = window
         .dialog()
@@ -382,6 +402,7 @@ fn main() {
             save_image,
             assets::save_rebased,
             save_doc,
+            export_backup,
             export_html,
             caption,
             open_link,

@@ -105,13 +105,15 @@ export function markdownTools(imageSrc) {
   return { analyze:(source, preview) => parse(source, false, false, preview), render:(source, opts) => parse(source, true, opts?.exporting) }
 }
 
-export function decodeDocument(buffer) {
+export function decodeDocument(buffer,keepRaw=false) {
   const b = new Uint8Array(buffer)
   const text = new TextDecoder('utf-8',{fatal:true}).decode(b)
   if (text.includes('\0')) throw Error('这不是 UTF-8 文本文件')
   const bom = b[0] === 239 && b[1] === 187 && b[2] === 191
   const eol = text.match(/\r\n?|\n/)?.[0] ?? '\n'
-  return {text:text.replace(/\r\n?/g,'\n'), eol, bom}
+  const decoded={text:text.replace(/\r\n?/g,'\n'), eol, bom}
+  if (keepRaw) decoded.raw=(bom?'\ufeff':'')+text
+  return decoded
 }
 
 export function encodeDocument(doc) {

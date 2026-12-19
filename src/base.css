@@ -98,8 +98,15 @@ aside footer button{font-size:13px;color:var(--text)}
 #comparison{max-height:48vh;overflow:auto;scrollbar-gutter:stable}
 #comparison section{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 #comparison label{grid-column:1/-1;cursor:pointer;color:var(--text);margin:10px 0 0}
-#comparison pre{min-width:0;margin:0;background:#bb5e3914;padding:9px;border-radius:6px;max-height:240px;overflow:auto;user-select:text}
+#comparison pre{min-width:0;margin:0;background:#bb5e3914;padding:9px;border-radius:6px;max-height:240px;overflow:auto;user-select:text;font:13px/1.65 var(--mono),var(--sans)}
 #comparison pre+pre{background:var(--wash)}
+#comparison mark{background:#df87524a;color:inherit;border-radius:2px}
+#comparison pre+pre mark{background:#53b89850}
+#comparison mark:empty{display:inline-block;height:1em;vertical-align:middle;border-left:2px solid currentColor}
+#comparison strong{display:block;color:var(--muted);font:500 12px/1.8 var(--sans);margin-bottom:4px}
+#comparison section:has(:checked) pre+pre{box-shadow:inset 0 0 0 1px var(--accent)}
+#comparison section:has(:checked) label{color:var(--accent)}
+.text-pages{display:flex;align-items:center;gap:10px;position:sticky;top:0;justify-content:center;background:var(--paper);border-radius:6px;color:var(--accent);font:13px var(--sans)}
 .compare-actions{display:flex;gap:8px;margin-top:16px}
 @media(max-width:680px){
   #travel .icon-btn{width:22px}
@@ -191,13 +198,36 @@ dialog footer{justify-content:flex-end;gap:10px;margin-top:23px}
 dialog .option{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--text);padding:10px 0;border-bottom:1px solid var(--line);margin:0}
 dialog .option input{width:17px;height:17px}
 dialog .option select{font-size:13px;padding:5px}
+dialog .option-help{margin:6px 0 8px}
 dialog kbd{font:12px var(--sans);background:var(--quiet);border-radius:4px;padding:3px 7px}
 dialog pre{font:12px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap}
 #revision{display:block;margin:6px 0;width:100%;font-size:13px}
-#preview{margin:12px 0;padding:12px;white-space:pre-wrap;height:clamp(90px,28vh,250px);overflow:auto;background:var(--rail);border-radius:8px}
+.revision-tools{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:12px 0 6px;color:var(--muted);font-size:13px}
+#revision~#comparison{max-height:40vh;min-height:90px}
+.history-options{color:var(--muted);font-size:12px;margin:10px 0}
+.history-options summary{cursor:pointer;width:fit-content}
+.history-options button{margin-right:18px}
+#dialog:has(#backup){width:min(600px,94vw)}
+#backup .modes{width:fit-content;display:flex;margin:14px 0}
+#backup :is(#backup-open,#backup-selection,#backup-list label,#backup-selection label){display:flex;align-items:center;gap:10px;min-width:0;margin:0}
+#backup-open{margin-bottom:12px;color:var(--muted);font-size:13px}
+#backup-selection{justify-content:space-between;font-size:13px;color:var(--muted);padding:6px 9px}
+#backup-list{max-height:42vh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:9px}
+#backup-list label{padding:9px;cursor:pointer}
+#backup-list label+label{border-top:1px solid var(--line)}
+#backup-list label:hover{background:var(--quiet)}
+#backup-list label>span{flex:1;min-width:0}
+#backup-list time{font-size:12px}
+#backup input[type=checkbox]{margin:0;width:16px;height:16px;flex:none}
+#backup-list :is(span,strong),#backup-open span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#backup-list strong{font-weight:550;color:var(--ink);font-size:14px}
+#backup-message{padding:22px 8px;text-align:center;background:var(--rail);border-radius:8px}
+#backup small{margin-top:12px}
+#dialog:has(#revision) footer{margin-top:12px}
+#preview{margin:12px 0;padding:12px;white-space:pre-wrap;height:clamp(90px,34vh,370px);overflow:auto;background:var(--rail);border-radius:8px;font:13px/1.65 var(--mono),var(--sans)}
 .erase-history{padding:0;color:var(--muted);font-size:12px;text-decoration:underline}
 dialog .danger{background:#b94339}
-#toast{z-index:20;position:fixed;left:50%;bottom:58px;transform:translateX(-50%);border-radius:9px;background:#263834;color:white;box-shadow:var(--shadow);padding:10px 19px;max-width:90vw;width:max-content;font-size:13.5px;pointer-events:none}
+#toast{z-index:20;position:fixed;left:50%;bottom:58px;transform:translateX(-50%);border-radius:9px;background:#263834;color:white;box-shadow:var(--shadow);padding:10px 19px;max-width:90vw;width:max-content;font-size:13.5px;pointer-events:none;overflow-wrap:anywhere}
 .drag:after{content:"松开以打开文档或插入图片";display:grid;place-items:center;position:fixed;inset:12px;border-radius:16px;background:var(--wash);opacity:.95;color:var(--accent);z-index:30;font-size:18px;border:2px dashed var(--accent);pointer-events:none}
 @media(max-width:1170px){
   .topbar,#tools{padding-inline:16px;gap:12px}
@@ -229,7 +259,9 @@ dialog .danger{background:#b94339}
   .popup kbd{padding-left:4px}
   .topbar,#tools{padding:0 8px;gap:5px}
   .operations [data-action=find],#encoding,#app #time,#filename .ico{display:none}
-  .modes button,.operations [data-action=save]{font-size:0;gap:0;width:30px;padding:0}
+  .topbar .modes button,.operations [data-action=save]{font-size:0;gap:0;width:30px;padding:0}
+  #dialog:has(#revision,#backup){padding:16px}
+  #dialog:has(#revision,#backup) footer{flex-wrap:wrap}
   .operations [data-action=save]{border:none;margin:0}
   .context{gap:0}
   .save-state .ico{display:none}

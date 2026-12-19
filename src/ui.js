@@ -125,8 +125,10 @@ export function settingsForm(prefs,desktop) {
     opt('font','正文字体',[['sans','系统黑体'],['serif','宋体 / 衬线']])+
     opt('width','版心宽度',[['660','窄 · 660'],['792','标准 · 792'],['960','宽 · 960']])+
     (desktop ? opt('images','插入图片', [['folder','同名 .assets 目录'],['embed','嵌入 Markdown']]) : '')+
+    '<label class="option">自动保存到原文件<input type="checkbox" name="autosave" '+(prefs.autosave?'checked':'')+'></label>'+
+    '<small class="option-help">停止输入 3 秒后写回已授权的文件。新稿请先手动保存。遇到外部修改或恢复旧稿后，需检查并手动保存。</small>'+
     '<label class="option">记录本地历史版本<input type="checkbox" name="history" '+(prefs.history?'checked':'')+'></label>'+
     '<label class="option">加载网络图片<input type="checkbox" name="remote" '+(prefs.remote?'checked':'')+'></label>'+
     '<small>开启后，预览会向图片所在的网站请求内容。本地草稿仅供恢复，请定期保存 .md 文件。</small>'+
-    '<small>墨页 0.6.0　·　离线 Markdown 编辑器</small>','应用')
+    '<small>墨页 0.7.0　·　离线 Markdown 编辑器</small>','应用')
 }
