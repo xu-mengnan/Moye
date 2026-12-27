@@ -3,6 +3,7 @@
 mod assets;
 mod binary_export;
 mod files;
+mod reveal;
 mod workspace;
 use files::Document;
 use std::{
@@ -460,6 +461,7 @@ fn main() {
             export_html,
             export_pdf,
             export_zip,
+            reveal::reveal_doc,
             caption,
             open_link,
             quit

@@ -42,7 +42,7 @@ export function createEditor(parent, render, imageSrc, changed, position, refres
       search({top:true}),EditorState.phrases.of(phrases),
       placeholder('开始写作…'),display.of(style(mode)),
       EditorView.updateListener.of(update => {
-        if (update.docChanged) changed(update.state.doc.toString())
+        if (update.docChanged) changed(update.state.doc.toString(),update)
         if (update.docChanged || update.selectionSet) position()
       })
     ]
@@ -63,13 +63,13 @@ export function createEditor(parent, render, imageSrc, changed, position, refres
     doc.state = view.state
     doc.top = view.scrollDOM.scrollTop
   }
-  function replace(insert, start=insert.length, end=start, from, to) {
+  function replace(insert, start=insert.length, end=start, from, to, userEvent='input.format') {
     const r = view.state.selection.main
     from ??= r.from
     to ??= r.to
     view.dispatch({
       changes:{from,to,insert}, selection:{anchor:from+start,head:from+end},
-      userEvent:'input.format', annotations:isolateHistory.of('full'), scrollIntoView:true
+      userEvent, annotations:isolateHistory.of('full'), scrollIntoView:true
     })
     view.focus()
   }

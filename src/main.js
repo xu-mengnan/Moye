@@ -12,6 +12,7 @@ import { backupDialog } from './backup-dialog.js'
 import { insertPhoto, saveWithAssets, retryImages, confirmImages } from './assets.js'
 import { applyReferences } from './asset-moves.js'
 import { issueList } from './move-dialog.js'
+import { places } from './places.js'
 import { parseLocalLink, findHeading, siblingPath } from './links.js'
 import { captureView, storeView, readView, restoreSelection, forgetView } from './view-state.js'
 import { trackExternal } from './external.js'
@@ -27,11 +28,12 @@ import { bundleDialog } from './bundle-dialog.js'
 import { localImages } from './local-images.js'
 
 const app = $('#app'), reader = $('#reader'), article = $('#reader article')
+const revealTitle=/Mac/.test(navigator.platform)?'在访达中显示':'在资源管理器中显示'
 const reading=readerIndex(reader,article,()=>headings)
 const narrow = matchMedia('(max-width:900px)')
 const archive=versionArchive()
 const checkpoints=new Map()
-let workspace,external,viewTimer,outline
+let workspace,external,viewTimer,outline,locations
 const prefs = {images:'folder', history:true, autosave:false, font:'sans',width:'792',zoom:100,remote:false,dark:false, ...preferences('settings',{})}
 function imageSrc(url) {
   if (url === coverURI) return mountain
@@ -49,6 +51,7 @@ const autosave=autoSave({
     (doc===current && editor.view.composing) || store.state(doc)==='saving' || docs.some(d=>d.writing),
   write:snapshot=>writeBack(snapshot,portable),
   async committed(doc) {
+    locations.written(doc)
     external.reset(doc)
     await store.flush(doc)
     if (doc!==current) list()
@@ -107,13 +110,15 @@ function updateStatus() {
 
 function list() {
   const q = $('#filter').value.trim().toLowerCase()
-  $('#doclist').innerHTML = docs.map((d,i) => {
+  const rows=docs.map((d,i)=>({d,i,pinned:locations.pinned(d)}))
+  rows.sort((a,b)=>Number(b.pinned)-Number(a.pinned))
+  $('#doclist').innerHTML = rows.map(({d,i,pinned}) => {
     if (q && !(d.path || d.relativePath || d.name).toLowerCase().includes(q)) return ''
     const name = esc(d.name)
     const path=d.path || d.relativePath
     const dir = path ? '<small>'+esc(path.split(/[\\/]/).slice(0,-1).filter(Boolean).slice(-2).reverse().join('  ·  '))+'</small>' : ''
     return '<div class="row'+(d===current?' active':'')+(path?' local':'')+(needsSave(d)?' modified':'')+'"><button data-action="switch" data-i="'+i+'" title="'+esc(path||d.name)+'">'+
-      icon('file')+'<span>'+name+dir+'</span></button><button data-i="'+i+'" class="icon-btn" title="文档选项" aria-label="'+name+' 的选项" data-action="docmenu">'+icon('more')+'</button></div>'
+      icon(pinned?'pin':'file')+'<span>'+name+dir+'</span></button><button data-i="'+i+'" class="icon-btn" title="文档选项" aria-label="'+name+' 的选项" data-action="docmenu">'+icon('more')+'</button></div>'
   }).join('') || '<p class="empty">没有匹配的文档</p>'
   $('#filename').innerHTML = '<span>'+esc(current.name)+'</span>'+icon('down')
   $('#filename').title=current.path || '重命名草稿'
@@ -160,7 +165,10 @@ function finishCheckpoint(doc) {
   checkpoints.delete(doc)
   return checkpoint(doc,doc.text,'自动记录')
 }
-function changed(text) {
+function changed(text,update) {
+  const auto=update.transactions.some(t=>t.isUserEvent('moye.rewrite'))
+  if (update.transactions.some(t=>t.isUserEvent('moye.reset'))) locations.clear(current)
+  else locations.changed(current,update.changes,update.state.doc,auto?null:update.state.selection.main.head)
   if (prefs.history && !checkpoints.has(current)) {
     const doc=current
     if (doc.text) checkpoint(doc,doc.text,'编辑前')
@@ -224,6 +232,7 @@ function closeTable() {
 }
 function persistView() {
   clearTimeout(viewTimer)
+  locations?.flush()
   if (current) storeView(current,editor.view,reader,mode)
 }
 function scheduleView() {
@@ -251,6 +260,7 @@ function show(doc, focus=false) {
     const saved=!doc.state && readView(doc)
     if (!current && ['source','live','read'].includes(saved?.mode)) mode=saved.mode
     current = doc
+    locations.touch(doc)
     remember('active',current.id)
     editor.load(doc,mode)
     setMode(mode,true)
@@ -286,8 +296,23 @@ function detach(doc) {
   doc.changedDraft=true
   doc.imageBase=doc.path
   doc.path=doc.version=doc.disk=doc.handle=null
+  locations.written(doc)
   doc.name=doc.name.replace(/(\.[^.]+)$/,'（恢复副本）$1')
   store.schedule(doc)
+}
+function rewriteBuffer(doc,changes,text) {
+  if (changes.length) {
+    if (doc===current) editor.view.dispatch({changes,userEvent:'moye.rewrite'})
+    else {
+      if (doc.state) {
+        const tr=doc.state.update({changes})
+        doc.state=tr.state
+        locations.changed(doc,tr.changes,tr.state.doc,null)
+      } else locations.clear(doc)
+      doc.text=text
+    }
+  }
+  locations.written(doc)
 }
 async function moved(from,to,directory,review) {
   const plan=relocationPlan(docs,from,to,directory)
@@ -299,6 +324,7 @@ async function moved(from,to,directory,review) {
       writes.push(store.flush(doc))
     } else {
       doc.images?.dispose()
+      locations.remove(doc)
       docs.splice(docs.indexOf(doc),1)
       writes.push(store.flush(doc,true))
     }
@@ -313,14 +339,8 @@ async function moved(from,to,directory,review) {
   const updates=await applyReferences(review,{docs,from,to,apply(doc,changes,text,dirty){
     if (dirty) autosave.pause(doc,'已调整引用，请检查修改')
     external.reset(doc)
-    if (doc===current) {
-      editor.view.dispatch({changes})
-      repaint=true
-    }
-    else {
-      if (doc.state) doc.state=doc.state.update({changes}).state
-      doc.text=text
-    }
+    rewriteBuffer(doc,changes,text)
+    if (doc===current) repaint=true
     writes.push(store.flush(doc))
   }}).catch(error)
   list()
@@ -370,6 +390,9 @@ async function loadNative(path) {
     }
     if (doc===current && doc) {persistView();current=null}
     doc ||= draft(data.name)
+    // An external replacement can have exactly the old file's length.
+    // Never revive its old edit offsets when we save this new version.
+    if (doc.version && doc.version!==data.version) locations.clear(doc)
     Object.assign(doc,data,{state:null,top:0,readTop:0})
     attach(doc)
     if (docs.includes(doc)) docs.splice(docs.indexOf(doc),1)
@@ -509,6 +532,38 @@ async function travel(back) {
   updateTravel()
 }
 
+async function jumpEdit(place) {
+  if (!place) return toast('还没有最近编辑的位置')
+  const {doc,edit}=place,here=locationNow()
+  if (!docs.includes(doc) || !await activate(doc)) return
+  if (current!==doc || !locations.valid(doc,edit) || edit.offset>editor.view.state.doc.length)
+    return toast('文稿已变化，原编辑位置已失效')
+  recordLocation(here)
+  if (mode==='read') setMode(lastMode)
+  rendering++
+  const {view}=editor
+  view.dispatch({selection:{anchor:edit.offset},effects:EditorView.scrollIntoView(edit.offset,{y:'center'})})
+  view.focus()
+}
+function lastEdit() {
+  const history=locations.history()
+  const first=history[0],selection=editor.view.state.selection.main
+  const here=mode!=='read' && first?.doc===current && selection.empty && selection.head===first.edit.offset
+  return jumpEdit(here && history.length>1?history[1]:first)
+}
+async function togglePin(doc) {
+  if (!doc || !docs.includes(doc)) return
+  locations.pin(doc)
+  list()
+  const pinned=locations.pinned(doc)
+  if (pinned) {
+    toggleSection('files',true)
+    $('#doclist').scrollTop=0
+  }
+  toast(pinned?'已固定到最近文档顶部':'已取消固定')
+  if (!doc.rev && !await store.flush(doc)) toast('本地草稿保存失败，固定状态可能无法恢复')
+}
+
 function locate({line,column,length,query}) {
   if (mode==='read') setMode(lastMode)
   const {view}=editor
@@ -600,6 +655,7 @@ async function removeDoc(doc) {
   autosave.cancel(doc)
   if (!await store.flush(doc,true)) return toast('移除失败，请确认草稿未在其他窗口中修改')
   forgetView(doc.id)
+  locations.remove(doc)
   if (doc.path) await native('forget',{path:doc.path})
   clearTimeout(checkpoints.get(doc))
   checkpoints.delete(doc)
@@ -657,7 +713,7 @@ async function applyExternal(doc,data,text) {
   if (doc.path) attach(doc)
   if (before!==text) {
     const caret=Math.min(editor.view.state.selection.main.head,text.length)
-    editor.replace(text,caret,caret,0,before.length)
+    editor.replace(text,caret,caret,0,before.length,'moye.reset')
     refresh()
   }
   if (mode==='read' || doc.path) redrawImages()
@@ -691,6 +747,7 @@ async function save(as,doc=current) {
         else {
           same.images?.dispose()
           await store.flush(same,true)
+          locations.remove(same)
           docs.splice(docs.indexOf(same),1)
         }
       }
@@ -699,12 +756,8 @@ async function save(as,doc=current) {
       autosave.manual(doc)
       if (old!==result.path) attach(doc)
       if (changes?.length && doc.text===snapshot) {
-        if (doc===current) editor.view.dispatch({changes})
-        else {
-          if (doc.state) doc.state=doc.state.update({changes}).state
-          doc.text=doc.disk
-        }
-      }
+        rewriteBuffer(doc,changes,doc.disk)
+      } else locations.written(doc)
       if (prior!=null && prior!==doc.disk) checkpoint(doc,prior,'保存前')
       checkpoint(doc,doc.disk,'已保存')
       if (old!==result.path) {
@@ -796,7 +849,7 @@ async function versions(doc) {
   checkpoint(doc,doc.text,'恢复前')
   doc.photoRefs=choice.refs || []
   const caret=choice.caret ?? 0
-  editor.replace(choice.text,caret,caret,0,editor.view.state.doc.length)
+  editor.replace(choice.text,caret,caret,0,editor.view.state.doc.length,'moye.reset')
   toast('已恢复到编辑区，可撤销。保存后才会写入文件')
 }
 
@@ -806,6 +859,8 @@ function menuItems(group) {
   switch (group) {
     case 'file': return [
       ['new','新建文档','plus'],['open','打开文件…','file'],['openFolder','打开文件夹…','folder',mod+'+Shift+O'],null,
+      ['quickOpen','快速打开…','quick',mod+'+Alt+O'],['pin',locations.pinned(current)?'取消固定文档':'固定文档','pin'],
+      ...(current.path && desktop?[['reveal',revealTitle,'folder']]:[]),null,
       ['save','保存','save'],['saveAs','另存为…','save'],
       ...(!desktop?[['download','下载 Markdown 副本','download']]:[]),
       ['history','历史版本','clock'],['backup','草稿备份与恢复…','download'],null,
@@ -831,7 +886,8 @@ function menuItems(group) {
     ]
     case 'search': return [
       ['find','查找与替换','search'],['outlineSearch','搜索与筛选标题','book'],
-      ['workspaceSearch','全局搜索','workspaceSearch',mod+'+Alt+F']
+      ['workspaceSearch','全局搜索','workspaceSearch',mod+'+Alt+F'],null,
+      ['lastEdit','返回上次编辑位置','back'],['editHistory','最近编辑位置…','clock']
     ]
     case 'tools': return [
       ['checkLinks','检查文档链接…','link'],
@@ -854,6 +910,16 @@ async function action(id,button) {
     case 'compare': return current.writing ? toast('请等待文件保存完成') : external.resolve(current)
     case 'dismissChange': return external.dismiss()
     case 'workspaceSearch': return workspace.search()
+    case 'quickOpen': return workspace.quick()
+    case 'editHistory': return workspace.quick(true)
+    case 'lastEdit': return lastEdit()
+    case 'pin': return togglePin(current)
+    case 'docPin': return togglePin(selectedDoc)
+    case 'reveal': case 'docReveal': {
+      const doc=id==='reveal'?current:selectedDoc
+      if (desktop && doc?.path) return native('reveal_doc',{path:doc.path})
+      return toast('请先保存到本地文件')
+    }
     case 'checkLinks': return workspace.checkLinks()
     case 'outlineSearch':
       app.classList.remove('no-side','focused')
@@ -973,7 +1039,10 @@ async function action(id,button) {
       return appearance()
     case 'docmenu':
       selectedDoc = docs[button.dataset.i]
-      return popup(button,[['docrename',selectedDoc.path?'文档位置 / 另存为':'重命名草稿','edit'],['clone','创建副本','copy'],null,['remove',selectedDoc.path?'移除最近记录':'移除草稿','trash']])
+      return popup(button,[['docPin',locations.pinned(selectedDoc)?'取消固定文档':'固定文档','pin'],
+        ...(desktop && selectedDoc.path?[['docReveal',revealTitle,'folder']]:[]),
+        ['docrename',selectedDoc.path?'文档位置 / 另存为':'重命名草稿','edit'],['clone','创建副本','copy'],null,
+        ['remove',selectedDoc.path?'移除最近记录':'移除草稿','trash']])
     case 'licenses':return modal('开源许可','<pre>'+esc($('#notices').textContent)+'</pre>')
     case 'find':
       if (mode==='read') setMode(lastMode)
@@ -1077,9 +1146,10 @@ async function start() {
     toast('检测到另一窗口的修改，已保留冲突副本')
   },updateStatus)
   docs = store.docs
+  locations=places(docs)
   for (const doc of docs) if (doc.dirty || doc.changedDraft) autosave.pause(doc,'请先确认恢复的草稿')
   initUI(action,group=>current && menuItems(group))
-  workspace=createWorkspace({docs,modal,moved,locate,recordLocation,analyze,checkExternal:()=>external.poll(),
+  workspace=createWorkspace({docs,modal,moved,locate,recordLocation,analyze,locations,jumpEdit,revealTitle,checkExternal:()=>external.poll(),
     busy:()=>closing,active:()=>current,activate,queueOpen,receive,fresh,error,toast,flush:doc=>store.flush(doc)})
   editor = createEditor($('#editor'),render,imageSrc,changed,position,refresh)
   outline=createOutline({editor,active:()=>current,readOnly:()=>mode==='read',refresh,analyze,jump})

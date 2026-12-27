@@ -38,13 +38,14 @@ export async function createInBrowser(folder,name,directory) {
   }
 }
 
-export function showOperations(anchor,item,action,point) {
+export function showOperations(anchor,item,action,point,revealTitle) {
   const items=[]
   if (!item.relative || item.directory) {
     items.push(['new','新建文件','file'],['mkdir','新建文件夹','folder'])
     if (item.relative) items.push(null)
   }
   if (item.relative) items.push(['rename','重命名','edit'],['move','移动到…','folder'])
+  if (item.relative && !item.directory && revealTitle) items.push(['reveal',revealTitle,'folder'])
   popup(anchor,items,{point,select:action})
 }
 

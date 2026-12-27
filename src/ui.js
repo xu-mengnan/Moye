@@ -8,9 +8,9 @@ export const mod = mac ? '⌘' : 'Ctrl'
 const keys = {
   new:'N',open:'O',save:'S',saveAs:'Shift+S',find:'F',undo:'Z',redo:'Shift+Z',
   bold:'B',italic:'I',strike:'Shift+X',link:'K',code:'E',source:'/',read:'Shift+M',focus:'Shift+F',
-  sidebar:'Shift+L',outlineSearch:'Shift+H',print:'P'
+  sidebar:'Shift+L',outlineSearch:'Shift+H',lastEdit:'Shift+BACKSPACE',print:'P'
 }
-const shortcut = id => keys[id] ? mod + '+' + keys[id] : ''
+const shortcut = id => keys[id] ? mod + '+' + keys[id].replace('BACKSPACE','Backspace') : ''
 const toolset = [
   ['undo','撤销'],['redo','重做'],null,['complete','Markdown 语法补全'],['heading','段落样式'],null,
   ['bold','加粗'],['italic','斜体'],['strike','删除线'],['code','行内代码'],['quote','引用'],null,
@@ -83,6 +83,7 @@ export function initUI(action,menuItems) {
       event.stopPropagation()
     }
     if (event.target.closest('input,textarea') && !['save','saveAs','find','open','new','print'].includes(id)) return
+    if (id==='lastEdit') event.stopPropagation()
     event.preventDefault()
     run(id)
   },true)
@@ -130,7 +131,8 @@ export function keyHelp() {
   lines.push(['打开顶部菜单','F10'],['Markdown 语法补全','行首 / 或 Ctrl+空格'],['打开文件夹',mod+'+Shift+O'],['关闭标签',mod+'+W'],['切换标签','Ctrl+Tab'],
     ['搜索文件夹正文',mod+'+Alt+F'],['打开本地链接',mod+'+单击'],['后退 / 前进','Alt+← / →'],
     ['折叠全部标题',mod+'+Alt+['],['展开全部标题',mod+'+Alt+]'])
-  lines.splice(4,0,['搜索与筛选标题',shortcut('outlineSearch')],['正文 / 标题',mod+'+0 ~ 6'])
+  lines.splice(4,0,['快速打开',mod+'+Alt+O'],['返回上次编辑位置',shortcut('lastEdit')],
+    ['搜索与筛选标题',shortcut('outlineSearch')],['正文 / 标题',mod+'+0 ~ 6'])
   modal('键盘快捷键',lines.map(([a,b]) => '<div class="option">'+a+'<kbd>'+b+'</kbd></div>').join('')+'<small>部分组合键由浏览器保留，可在独立窗口使用。按 Esc 退出专注。</small>')
 }
 export function settingsForm(prefs,desktop) {
@@ -145,5 +147,5 @@ export function settingsForm(prefs,desktop) {
     '<label class="option">记录本地历史版本<input type="checkbox" name="history" '+(prefs.history?'checked':'')+'></label>'+
     '<label class="option">加载网络图片<input type="checkbox" name="remote" '+(prefs.remote?'checked':'')+'></label>'+
     '<small>开启后，预览会向图片所在的网站请求内容。本地草稿仅供恢复，请定期保存 .md 文件。</small>'+
-    '<small>墨页 0.8.0　·　离线 Markdown 编辑器</small>','应用')
+    '<small>墨页 0.9.0　·　离线 Markdown 编辑器</small>','应用')
 }

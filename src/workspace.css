@@ -1,4 +1,22 @@
 /* Keep the file tree and document tabs independent of the active editor mode. */
+.row .i-pin,.tab .i-pin{color:var(--accent);width:16px;height:16px}
+#dialog:has(#quick-open){width:min(610px,94vw)}
+#quick-open .modes{margin:12px 0 8px;width:max-content}
+#quick-open .modes button{height:27px}
+#quick-open input[type=search]{height:40px;font-size:14px}
+#quick-results{margin:10px -5px 4px;max-height:min(42dvh,410px);overflow:auto;overscroll-behavior:contain}
+#quick-results button{display:flex;text-align:left;justify-content:flex-start;align-items:center;width:100%;height:54px;gap:10px;padding:5px 10px}
+#quick-results span{flex:1;min-width:0}
+#quick-results :is(b,small){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#quick-results b{font-size:14px;font-weight:550}
+#quick-results small{font-size:12px;margin:0}
+#quick-results .ico{width:16px;color:var(--muted)}
+#quick-results em{font-size:11.5px;color:var(--muted);font-style:normal;flex:none}
+#quick-results .i-pin,#quick-results [aria-selected=true] .ico{color:var(--accent)}
+#quick-results [aria-selected=true]{color:var(--accent);background:var(--tint)}
+#quick-open .quick-status{color:var(--muted);font-size:12px;margin:6px 0}
+#quick-open>small{margin-top:8px;border-top:1px solid var(--line);padding-top:12px}
+@media(max-width:440px){#quick-results em{white-space:normal;width:62px;text-align:right}}
 #dialog:has(#move-review,#link-check){width:min(680px,94vw)}
 .move-destination{margin-top:15px;display:flex;align-items:center;gap:12px;font-size:13px;overflow-wrap:anywhere}
 .move-destination span{background:var(--quiet);border-radius:6px;padding:5px 10px}
@@ -37,7 +55,7 @@
 .workspace-open {width:100%;justify-content:flex-start;gap:9px;padding:0 11px;font-size:13px;color:var(--muted)}
 .workspace-open .ico {width:16px;height:16px}
 .workspace-open span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.workspace-find kbd {margin-left:auto;color:var(--muted);font:11px var(--sans)}
+.workspace-open kbd {margin-left:auto;color:var(--muted);font:11px var(--sans)}
 #workspace-search {width:min(660px,94vw);padding:18px 22px}
 #workspace-search .query,#workspace-search .options {display:flex;align-items:center;gap:10px;margin-top:12px}
 #workspace-search .query input {margin:0;height:36px}

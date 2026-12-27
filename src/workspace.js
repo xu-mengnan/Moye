@@ -6,6 +6,7 @@ import {decodeDocument} from './markdown.js'
 import {workspaceSearch, maxSearchBytes} from './workspace-search.js'
 import {reviewMove} from './move-dialog.js'
 import {linkCheckDialog} from './link-check.js'
+import {quickOpen} from './quick-open.js'
 import {localRelative, linkTarget, workspaceTarget, savedHandle, saveHandle} from './workspace-state.js'
 import {createInBrowser, documentName, inside, join, moveDialog, nameDialog, parentPath, showOperations} from './tree-operations.js'
 
@@ -87,7 +88,7 @@ function label(el, text) {
   el.append(span)
 }
 
-export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,error,toast,flush,modal,moved,busy,locate,recordLocation,checkExternal,analyze}) {
+export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,error,toast,flush,modal,moved,busy,locate,recordLocation,checkExternal,analyze,locations,jumpEdit,revealTitle}) {
   const saved = preferences('tabs',[])
   let tabs = openTabs(docs,Array.isArray(saved)?saved:[])
   const strip = document.createElement('div')
@@ -138,7 +139,7 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
       row.className='tab'
       row.classList.toggle('active',doc===current)
       row.classList.toggle('modified',needsSave(doc))
-      const select = button(labels[i],'file','tab-select')
+      const select = button(labels[i],locations.pinned(doc)?'pin':'file','tab-select')
       label(select,labels[i])
       select.setAttribute('aria-pressed',doc===current)
       select.title=doc.path || doc.relativePath || doc.name
@@ -181,6 +182,13 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
   const hint=document.createElement('kbd')
   hint.textContent=/Mac/.test(navigator.platform)?'⌘ ⌥ F':'Ctrl Alt F'
   find.append(hint)
+  const fast=button('快速打开','quick','workspace-open workspace-quick')
+  label(fast,'快速打开')
+  fast.title='快速打开  Ctrl / ⌘ + Alt + O'
+  const chord=document.createElement('kbd')
+  chord.textContent=/Mac/.test(navigator.platform)?'⌘ ⌥ O':'Ctrl Alt O'
+  fast.append(chord)
+  fast.onclick=run(()=>quick())
   const heading=document.createElement('div')
   heading.className='side-heading'
   const fold=button('','down','fold')
@@ -199,7 +207,7 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
   input.multiple=true
   input.setAttribute('webkitdirectory','')
   input.hidden=true
-  section.append(choose,resume,find,heading,tree,input)
+  section.append(choose,resume,fast,find,heading,tree,input)
   document.querySelector('#files').before(section)
   heading.hidden=tree.hidden=true
   let root=null
@@ -381,6 +389,18 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
     await locate(hit)
   }
   const search=workspaceSearch({root:()=>root,buffers,entries,read,error,key,open:openHit})
+  function quick(showEdits=false) {
+    if (writing || busy() || document.querySelector('dialog[open]')) return
+    return quickOpen({root,docs,places:locations,entries,relativeOf,key,modal,resolveHandle,
+      showEdits,jump:jumpEdit,async open(source,selection){
+        if (source!==root || writing || busy()) return toast('文件夹已变化，请重新选择')
+        const {doc,item}=selection
+        if (doc && !docs.includes(doc)) return
+        if (active()!==doc) recordLocation()
+        if (doc) await activate(doc)
+        else await openFile(item,source)
+      }})
+  }
   async function checkLinks() {
     if (writing || busy() || document.querySelector('dialog[open]')) return
     const source=root,current=active()
@@ -392,11 +412,16 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
   function operations(anchor,item,point) {
     if (writing || busy() || document.querySelector('dialog[open]')) return
     const source=root
-    showOperations(anchor,item,run(op=>manage(item,source,op)),point)
+    showOperations(anchor,item,run(op=>manage(item,source,op)),point,desktop?revealTitle:null)
   }
   add.onclick=()=>operations(add,root)
   async function manage(item,source,op) {
     if (!source || root!==source || writing || busy()) return
+    if (op==='reveal' && desktop && !item.directory && item.relative) {
+      const path=await native('workspace_open',{id:source.id,relative:item.relative})
+      if (root===source) await native('reveal_doc',{path})
+      return
+    }
     const create=op==='new' || op==='mkdir'
     if (!desktop) {
       if (!create) return toast('浏览器无法保证移动或重命名时不覆盖其他文件，请使用桌面版')
@@ -631,6 +656,10 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
   document.addEventListener('keydown',run(event=>{
     if (event.isComposing || event.defaultPrevented || document.querySelector('dialog[open]')) return
     if (!(event.metaKey || event.ctrlKey)) return
+    if (event.altKey && !event.shiftKey && event.code==='KeyO') {
+      event.preventDefault()
+      return quick()
+    }
     if (event.altKey && !event.shiftKey && event.code==='KeyF') {
       event.preventDefault()
       return search()
@@ -651,5 +680,5 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
       return activate(tabs[(i+tabs.length)%tabs.length])
     }
   }),true)
-  return {sync,status,pick,search,checkLinks,restore,openRelative,picture,rootPath:()=>root?.path,busy:()=>writing}
+  return {sync,status,pick,quick,search,checkLinks,restore,openRelative,picture,rootPath:()=>root?.path,busy:()=>writing}
 }

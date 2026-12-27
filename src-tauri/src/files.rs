@@ -131,6 +131,15 @@ pub fn read(path: &Path) -> Result<Document, String> {
     document(&real, text)
 }
 
+pub fn reveal_target(path: &Path) -> Result<PathBuf, String> {
+    let resolved = existing(path, false)?;
+    let target = PathBuf::from(display_path(&resolved)?);
+    if path != target || !target.is_absolute() {
+        return Err("文件位置已变化，请重新打开".into());
+    }
+    Ok(target)
+}
+
 pub fn peek(path: &Path, version: Option<&str>) -> Result<Option<Document>, String> {
     let real = existing(path, true)?;
     if Path::new(&display_path(&real)?) != path {
@@ -329,6 +338,20 @@ pub fn image(document: &Path, relative: &str) -> Result<String, String> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn reveal_requires_an_existing_document_at_its_original_location() {
+        let folder = tempdir().unwrap();
+        let file = folder.path().join("选择, 空格 #1.md");
+        assert!(reveal_target(&file).is_err());
+        let saved = save(&file, "内容", None).unwrap();
+        let path = Path::new(&saved.path);
+        assert_eq!(reveal_target(path).unwrap(), path);
+        assert!(reveal_target(folder.path()).is_err());
+        fs::rename(path, path.with_extension("bin")).unwrap();
+        assert!(reveal_target(path).is_err());
+        assert!(reveal_target(&path.with_extension("bin")).is_err());
+    }
 
     #[test]
     fn exact_utf8_roundtrip_in_unicode_directory() {
