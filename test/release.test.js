@@ -60,6 +60,14 @@ test('0.8.0 documents PDF controls, section operations, fixes and versioned down
   checkReleaseLinks(notes,'v0.7.0','v0.8.0')
 })
 
+test('0.9.0 covers Markdown migration, link maintenance, quick navigation and versioned downloads',()=>{
+  const notes=releaseNotes(log,'0.9.0')
+  for (const term of ['Markdown 打包迁移','.assets','缺图','文档链接自动维护','预览','检查文档链接',
+    '快速打开与最近编辑位置','固定文档','资源管理器','访达','Shift + Backspace'])
+    assert.ok(notes.includes(term),'Missing release note for '+term)
+  checkReleaseLinks(notes,'v0.8.0','v0.9.0')
+})
+
 test('do not publish missing, duplicate, incomplete or stale release notes', () => {
   assert.throws(() => releaseNotes(log, '9999.0.0'))
   assert.throws(() => releaseNotes(log + '\n' + log, '0.3.0'))

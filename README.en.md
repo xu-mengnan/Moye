@@ -25,11 +25,16 @@ A lightweight, local-first Markdown editor with a Chinese interface. Edit the li
 
 The Windows binary is unsigned. The macOS app is ad hoc signed and has not been notarized by Apple. Check SHA256SUMS.txt on the release page. If your system blocks the app, try the browser version or build from source.
 
-## What's new in v0.8.0
+## What's new in v0.9.0
+
+- **Take a note and its pictures with you.** Choose 文件 → 导出 Markdown 压缩包, review the images and download a ZIP. The exported copy uses relative paths to its sibling `.assets` folder. Network images keep their original URLs. [Export preview](docs/images/bundle.png)
+- **Keep links working.** On desktop, review incoming and outgoing links before renaming or moving files in the folder tree. Select the documents to update. Choose 工具 → 检查文档链接 to locate missing documents and headings in the open folder. [Link preview](docs/images/link-review.png)
+- **Find a document and resume editing.** Press Ctrl / ⌘ + Alt + O to search names and paths. Use Ctrl / ⌘ + Shift + Backspace to return to a recent edit. Pin frequent documents or reveal the current file in Explorer or Finder on desktop. [Quick open](docs/images/quick.png)
+
+## Long documents and PDF export
 
 - **Organize a long document.** Press Ctrl / ⌘ + Shift + H to filter the outline by title or level. Drag a heading to move its section with all child sections. Right-click to copy, duplicate, delete, promote or demote it. Each change takes one undo. [Outline screenshot](docs/images/outline.png)
 - **Export a PDF offline.** Choose 文件 → 导出 PDF to preview pages and customize the paper, margins, headers, footers and page breaks. Generate a linked table of contents, page numbers and hierarchical bookmarks. [PDF preview](docs/images/pdf.png)
-- **Four fixes.** A cancelled Save As resumes pending autosave. Scrolling a long document updates the outline faster. Duplicates retain their image base. HTML exports resolve links written with the original heading text.
 
 ## Saving and recovery
 
@@ -43,13 +48,13 @@ The Windows binary is unsigned. The macOS app is ad hoc signed and has not been 
 - **Links between notes.** Follow relative links such as `[Transactions](./database.md#transactions)` with a click in reading mode or Ctrl / ⌘ + click in live mode. Use Alt + Left and Alt + Right to go back and forward. You may need to select files outside the authorized folder.
 - **Session restore.** Resume with your tabs, selection, scroll position and folded sections. Desktop builds also reopen the last folder and its expanded directories. Browser support depends on directory permissions. If you imported a file list, select the folder again.
 - **External changes.** On desktop and in browsers with a file handle, compare the current document with its disk copy. Pick individual changes, reload the file or save a separate copy. Press Ctrl / ⌘ + S to write a merge to disk.
-- **Local images.** On desktop, review and approve image path updates after moving a note or folder. Save As copies local images by default when changing folders. Return to the window to retry missing images. HTML export and printing flag missing local images.
+- **Local images.** On desktop, review and approve changes to image paths before moving a note or folder. Save As copies local images by default when changing folders. Return to the window to retry missing images. ZIP, HTML, PDF export and printing flag missing local images.
 - **Fenced code.** View line numbers, fold blocks, choose a language and use automatic indentation. Copying or exporting a folded block includes its full contents.
 
 ## Writing with Moye
 
 - Click any cell in live mode to edit a Markdown table. Insert or remove rows and columns, set alignment and paste tab-separated data.
-- On desktop, use the folder tree to create, rename and move documents or directories. Check links between notes manually after a move. Browser users can create entries with a writable directory handle.
+- On desktop, use the folder tree to create, rename and move documents or directories. Check skipped files and links outside the folder manually. Browser users can create entries with a writable directory handle.
 - Click the arrow beside a heading to collapse a section, or choose 视图 → 折叠全部标题 to collapse all sections. Saving, printing and exporting always include the full text.
 - Type `/` at the beginning of a line to find templates for a table of contents, footnotes, highlights, superscripts, subscripts, front matter and GitHub alerts.
 - Open a folder or individual UTF-8 files. Switch tabs, browse the outline, edit Markdown, toggle tasks, search, replace and enter focus mode.

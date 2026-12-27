@@ -1,5 +1,48 @@
 # 墨页更新记录
 
+## [v0.9.0](https://github.com/xu-mengnan/Moye/releases/tag/v0.9.0) · 2026-12-28
+
+这一版方便把带图笔记交给别人继续编辑，也方便整理自己的文件夹。移动或重命名文档前可以核对哪些链接会变，写作中断后可以直接回到最后一次修改的位置。
+
+[使用指南](docs/usage.md) · [隐私说明](https://github.com/xu-mengnan/Moye/blob/v0.9.0/docs/privacy.md)
+
+### Markdown 打包迁移
+
+- 选择「文件 → 导出 Markdown 压缩包」，核对图片和缺图清单。桌面版可选保存位置，浏览器版会请求下载 ZIP。使用浏览器时，可以从已打开的文件夹中选择文稿，或用「工具 → 关联图片文件夹」指定图片来源。
+- 解压后将 `笔记.md` 和随附的 `笔记.assets` 放在一起。相同内容的图片只存一份，同名的不同图片会加序号。支持提取可识别的嵌入图。只在包内改写图片路径，原稿和编辑区保持不变。
+- 压缩包包含本篇未保存的修改，不包含其他文档和历史。网络图片保留原网址。缺图可取消后补齐，继续导出则保留相应原引用。单图上限 16 MiB，打包内容和 ZIP 各最多 96 MiB。分享前请核对文字和图片。
+
+[查看打包清单](https://github.com/xu-mengnan/Moye/blob/v0.9.0/docs/images/bundle.png)
+
+### 文档链接自动维护
+
+- 在桌面版文件树中移动或重命名文档或目录时，预览哪些文稿、哪些行需要调整。可以逐篇勾选、只调整位置或取消操作。例如把 `路线.md` 移到「归档」时，指向它的 `路线.md#地图` 可更新为 `./归档/路线.md#地图`。随文稿移动的相对文档链接和图片路径也会调整。
+- 磁盘原文和未保存的草稿分别更新。只将选中文稿的路径变化写回磁盘，预览后发生冲突的文稿会跳过并提示。单次最多检查 5,000 个条目，未加载的文档最多 16 MiB。跳过的文件和目录外的引用请手动核对。
+- 在桌面或浏览器版选「工具 → 检查文档链接」，按找不到文档、找不到章节或未能核实筛选，点击结果定位原文。打开文件夹可检查最多 50,000 个条目，未打开时检查当前文稿。只读检查，不访问网络。
+
+[查看重命名前的预览](https://github.com/xu-mengnan/Moye/blob/v0.9.0/docs/images/link-review.png)
+
+### 快速打开与最近编辑位置
+
+- 在侧栏点击「快速打开」，或按 Ctrl / ⌘ + Alt + O。按文件名或路径模糊查找，用 ↑ ↓ 选择，按 Enter 打开。只枚举文件名和目录，最多扫描 50,000 个条目，显示前 100 项。
+- 按 Ctrl / ⌘ + Shift + Backspace 回到上次实际修改文字的位置。「搜索 → 最近编辑位置」保留最多 40 处，滚动和切换文稿不新增记录。
+- 「文件 → 固定文档」可把常用笔记放在最近文档顶部。桌面版还可在资源管理器或访达中选中当前文件。浏览器占用快捷键时，可从「文件」和「搜索」菜单操作。
+
+[查看快速打开](https://github.com/xu-mengnan/Moye/blob/v0.9.0/docs/images/quick.png)
+
+### 升级与兼容性
+
+原文件、草稿和历史无需迁移。旧版在移动后处理图片引用，本版在移动前一并预览文档链接和图片路径。通过墨页以外的程序移动文件时，请用链接检查查找失效项。请先备份重要文件。需要回退时保存修改并退出程序，再换回 [v0.8.0](https://github.com/xu-mengnan/Moye/releases/tag/v0.8.0)。回退程序不会撤销文件移动或已写入的路径变化。
+
+### 下载与安装
+
+- [Windows 10 / 11 x64](https://github.com/xu-mengnan/Moye/releases/download/v0.9.0/Moye-Windows-x64.zip) 解压后运行 `墨页.exe`，需要 WebView2。
+- [macOS 13 及以上](https://github.com/xu-mengnan/Moye/releases/download/v0.9.0/Moye-macOS-universal.zip) 兼容 Apple Silicon 与 Intel，解压后将 `墨页.app` 拖入「应用程序」。
+- [浏览器离线版](https://github.com/xu-mengnan/Moye/releases/download/v0.9.0/Moye-Offline.html) 下载后用现代浏览器打开。
+- [SHA-256 校验清单](https://github.com/xu-mengnan/Moye/releases/download/v0.9.0/SHA256SUMS.txt) 用于核对以上三个文件。
+
+Windows 版未做商业代码签名，macOS 版使用临时签名，未经 Apple 公证。[查看全部改动](https://github.com/xu-mengnan/Moye/compare/v0.8.0...v0.9.0)
+
 ## [v0.8.0](https://github.com/xu-mengnan/Moye/releases/tag/v0.8.0) · 2026-12-27
 
 这一版方便整理和分享长篇文稿。可以在大纲里把一节连同正文和子章节移到新位置，再直接导出带页码、可点击目录和分级书签的 PDF。桌面版与浏览器版都可以离线完成。
