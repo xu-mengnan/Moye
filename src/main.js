@@ -10,7 +10,8 @@ import { versionArchive, needsSave } from './history.js'
 import { chooseRevision } from './history-dialog.js'
 import { backupDialog } from './backup-dialog.js'
 import { insertPhoto, saveWithAssets, retryImages, confirmImages } from './assets.js'
-import { repairMovedImages } from './asset-moves.js'
+import { applyReferences } from './asset-moves.js'
+import { issueList } from './move-dialog.js'
 import { parseLocalLink, findHeading, siblingPath } from './links.js'
 import { captureView, storeView, readView, restoreSelection, forgetView } from './view-state.js'
 import { trackExternal } from './external.js'
@@ -288,7 +289,7 @@ function detach(doc) {
   doc.name=doc.name.replace(/(\.[^.]+)$/,'（恢复副本）$1')
   store.schedule(doc)
 }
-async function moved(from,to,directory,scope) {
+async function moved(from,to,directory,review) {
   const plan=relocationPlan(docs,from,to,directory)
   let repaint=plan.moved.some(item=>item.doc===current)
   const writes=[]
@@ -309,7 +310,9 @@ async function moved(from,to,directory,scope) {
     if (doc.loaded || doc.images) attach(doc)
     writes.push(store.flush(doc))
   }
-  await repairMovedImages({docs,from,to,directory,scope,modal,toast,apply(doc,changes,text){
+  const updates=await applyReferences(review,{docs,from,to,apply(doc,changes,text,dirty){
+    if (dirty) autosave.pause(doc,'已调整引用，请检查修改')
+    external.reset(doc)
     if (doc===current) {
       editor.view.dispatch({changes})
       repaint=true
@@ -322,6 +325,11 @@ async function moved(from,to,directory,scope) {
   }}).catch(error)
   list()
   if (repaint) redrawImages()
+  if (updates?.failures.length) {
+    await modal('部分引用未更新','<p>文件位置已经变更。已更新 '+updates.savedCount+' 篇文稿，以下内容请手动核对。</p>'+
+      issueList(updates.failures),'知道了')
+  } else if (updates?.savedCount) toast('已更新 '+updates.savedCount+' 篇文稿的引用')
+  else if (review.stats.limited || review.stats.errors.length) toast('文件位置已变更，请核对未检查的引用')
   if ((await Promise.all(writes)).includes(false))
     toast('文件已经移动，但本地草稿记录更新失败，请将修改保存到文件')
   else if (plan.displaced.some(doc=>doc.changedDraft))
@@ -826,6 +834,7 @@ function menuItems(group) {
       ['workspaceSearch','全局搜索','workspaceSearch',mod+'+Alt+F']
     ]
     case 'tools': return [
+      ['checkLinks','检查文档链接…','link'],
       ...(current.path || current.handle?[['compare','检查外部修改','file']]:[]),
       current.path ? ['retryImages','重新加载本地图片','image'] :
         current.images ? ['detach','取消图片文件夹关联','folder'] : ['attach','关联图片文件夹…','folder'],
@@ -845,6 +854,7 @@ async function action(id,button) {
     case 'compare': return current.writing ? toast('请等待文件保存完成') : external.resolve(current)
     case 'dismissChange': return external.dismiss()
     case 'workspaceSearch': return workspace.search()
+    case 'checkLinks': return workspace.checkLinks()
     case 'outlineSearch':
       app.classList.remove('no-side','focused')
       return outline.search(button?.closest('#toc')?undefined:true)
@@ -1069,7 +1079,7 @@ async function start() {
   docs = store.docs
   for (const doc of docs) if (doc.dirty || doc.changedDraft) autosave.pause(doc,'请先确认恢复的草稿')
   initUI(action,group=>current && menuItems(group))
-  workspace=createWorkspace({docs,modal,moved,locate,recordLocation,checkExternal:()=>external.poll(),
+  workspace=createWorkspace({docs,modal,moved,locate,recordLocation,analyze,checkExternal:()=>external.poll(),
     busy:()=>closing,active:()=>current,activate,queueOpen,receive,fresh,error,toast,flush:doc=>store.flush(doc)})
   editor = createEditor($('#editor'),render,imageSrc,changed,position,refresh)
   outline=createOutline({editor,active:()=>current,readOnly:()=>mode==='read',refresh,analyze,jump})

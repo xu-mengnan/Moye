@@ -4,6 +4,8 @@ import {needsSave} from './history.js'
 import {preferences, remember, uid} from './library.js'
 import {decodeDocument} from './markdown.js'
 import {workspaceSearch, maxSearchBytes} from './workspace-search.js'
+import {reviewMove} from './move-dialog.js'
+import {linkCheckDialog} from './link-check.js'
 import {localRelative, linkTarget, workspaceTarget, savedHandle, saveHandle} from './workspace-state.js'
 import {createInBrowser, documentName, inside, join, moveDialog, nameDialog, parentPath, showOperations} from './tree-operations.js'
 
@@ -85,7 +87,7 @@ function label(el, text) {
   el.append(span)
 }
 
-export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,error,toast,flush,modal,moved,busy,locate,recordLocation,checkExternal}) {
+export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,error,toast,flush,modal,moved,busy,locate,recordLocation,checkExternal,analyze}) {
   const saved = preferences('tabs',[])
   let tabs = openTabs(docs,Array.isArray(saved)?saved:[])
   const strip = document.createElement('div')
@@ -368,19 +370,24 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
     if (file.size>maxSearchBytes) throw Error('文件超过 16 MiB')
     return decodeDocument(await file.arrayBuffer()).text
   }
-  const search=workspaceSearch({
-    root:()=>root,buffers,entries,read,error,
-    key:relative=>desktop && /^[A-Z]:|^\\\\/i.test(root?.path) ? relative.toLowerCase() : relative,
-    async open(source,hit) {
-      if (source!==root || writing || busy()) return toast('目录已变化或正在操作，请重新搜索')
-      recordLocation?.()
-      const doc=hit.item.doc
-      if (doc) {
-        if (!docs.includes(doc) || !await activate(doc)) return
-      } else if (!await openFile(hit.item,source)) return
-      await locate(hit)
-    }
-  })
+  const key=relative=>desktop && /^[A-Z]:|^\\\\/i.test(root?.path) ? relative.toLowerCase() : relative
+  async function openHit(source,hit) {
+    if (source!==root || writing || busy()) return toast('目录已变化或正在操作，请重新搜索')
+    recordLocation?.()
+    const doc=hit.item.doc
+    if (doc) {
+      if (!docs.includes(doc) || !await activate(doc)) return
+    } else if (!await openFile(hit.item,source)) return
+    await locate(hit)
+  }
+  const search=workspaceSearch({root:()=>root,buffers,entries,read,error,key,open:openHit})
+  async function checkLinks() {
+    if (writing || busy() || document.querySelector('dialog[open]')) return
+    const source=root,current=active()
+    const drafts=source?await buffers('folder'):[]
+    if (source!==root || active()!==current || document.querySelector('dialog[open]')) return
+    return linkCheckDialog({root:source,current,entries,read,buffers:drafts,key,analyze},modal,openHit)
+  }
   find.onclick=search
   function operations(anchor,item,point) {
     if (writing || busy() || document.querySelector('dialog[open]')) return
@@ -420,6 +427,8 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
         if (!directory) created={relative:target,handle}
         toast(directory?'已新建文件夹':'已新建文件')
       } else {
+        const plan=await reviewMove({root:source,old,target,directory,docs,entries,rename:op==='rename'},modal,toast)
+        if (!plan || source!==root || busy()) return
         // Save recovery data before moving the underlying file. The edit
         // buffer and its undo stack stay attached to the same document.
         for (const doc of docs.filter(d=>d.path && needsSave(d))) {
@@ -427,7 +436,7 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
         }
         const [from,to]=await native('workspace_move',{id:source.id,from:old,to:target,directory})
         toast(op==='move'?'已移动到选定文件夹':'已重命名')
-        await moved(from,to,directory,{id:source.id,from:old,to:target})
+        await moved(from,to,directory,plan)
         const remap=key=>inside(key,old)?target+key.slice(old.length):key
         expanded=new Set([...expanded].map(remap))
         for (const doc of docs) {
@@ -642,5 +651,5 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
       return activate(tabs[(i+tabs.length)%tabs.length])
     }
   }),true)
-  return {sync,status,pick,search,restore,openRelative,picture,rootPath:()=>root?.path,busy:()=>writing}
+  return {sync,status,pick,search,checkLinks,restore,openRelative,picture,rootPath:()=>root?.path,busy:()=>writing}
 }

@@ -1,4 +1,37 @@
 /* Keep the file tree and document tabs independent of the active editor mode. */
+#dialog:has(#move-review,#link-check){width:min(680px,94vw)}
+.move-destination{margin-top:15px;display:flex;align-items:center;gap:12px;font-size:13px;overflow-wrap:anywhere}
+.move-destination span{background:var(--quiet);border-radius:6px;padding:5px 10px}
+.move-destination b{color:var(--accent)}
+#move-review label{display:flex;align-items:center;gap:8px;margin:0;color:var(--text)}
+#move-review label input{width:15px;height:15px;flex:none;margin:0}
+#move-review .select-files{font-size:13px;margin:5px 0 8px}
+.select-files span{margin-left:auto;color:var(--muted)}
+.reference-rows,.issue-rows{max-height:42dvh;overflow:auto;overflow-wrap:anywhere;font-size:13px}
+.reference-rows{border-radius:9px;border:1px solid var(--line)}
+.reference-rows section+section,.issue-rows button+button{border-top:1px solid var(--line)}
+.reference-rows section{padding:10px 12px}
+.reference-rows label{font-weight:600}
+.reference-rows section>div{display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;margin:7px 0 0 23px}
+.reference-rows section span{grid-column:1/-1;color:var(--muted);font-size:12px}
+.reference-rows :is(ins,del){padding:5px 8px;font:12px/1.5 var(--mono);border-radius:4px;white-space:pre-wrap;min-width:0}
+.reference-rows del{background:#bc573421;text-decoration:none}
+.reference-rows ins{background:#32926122;text-decoration:none}
+.reference-pages{display:flex;gap:4px;justify-content:flex-end;color:var(--accent)}
+.scan-errors{font-size:13px;color:var(--muted);margin:8px 0}
+.scan-errors summary{cursor:pointer}
+.scan-errors pre{max-height:14dvh;overflow:auto}
+.skip-update{margin-top:12px;font-size:13px}
+#link-check strong{display:block;line-height:1.6;font-size:14px;font-weight:550}
+#link-check select{margin-top:12px;font-size:13px}
+.issue-rows{margin-top:12px;color:var(--muted)}
+.issue-rows button{display:block;width:100%;height:auto;white-space:normal;overflow-wrap:anywhere;padding:10px;text-align:left}
+.issue-rows span,.issue-rows b{display:block}
+.issue-rows b{color:var(--text);font-weight:550;margin-bottom:3px}
+@media(max-width:520px){
+  .reference-rows section>div{grid-template-columns:1fr;margin-left:0}
+  .move-destination{gap:4px;flex-wrap:wrap}
+}
 #workspace {margin:0 0 14px}
 .file-tools {padding-bottom:11px}
 .workspace-open {width:100%;justify-content:flex-start;gap:9px;padding:0 11px;font-size:13px;color:var(--muted)}

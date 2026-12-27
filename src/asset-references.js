@@ -5,6 +5,7 @@ import { frontMatterLines } from './blocks.js'
 import { mathLanguage } from './math.js'
 import { relativeImage } from './native.js'
 import { markdownTools } from './markdown.js'
+import { parseLocalLink } from './links.js'
 
 const markdown = parser.configure([GFM,mathLanguage])
 let notesParser
@@ -21,7 +22,7 @@ function pathPart(url) {
 
 // Return source ranges, never a regex replacement across the whole note.
 // An image reference may occur before or after its [label]: definition.
-function collect(text, result, skip=0, outer, project) {
+function collect(text, result, kind, skip=0, outer, project) {
   const refs = new Set(), definitions = new Map()
   function range(node) {
     let {from,to}=node
@@ -30,6 +31,11 @@ function collect(text, result, skip=0, outer, project) {
     if (project) {
       from=project(from)
       to=from+url.length
+    }
+    if (kind==='Link') {
+      const parsed=parseLocalLink(unescapeAll(url))
+      if (!parsed) return null
+      return {from,to,url,relative:parsed.path,anchor:parsed.anchor,part:pathPart(url)}
     }
     // Embedded images can be several megabytes and have no relative path.
     const relative=/^[a-z][\w+.-]*:/i.test(url) ? '' : relativeImage(unescapeAll(url))
@@ -43,13 +49,15 @@ function collect(text, result, skip=0, outer, project) {
   }
   markdown.parse(text).iterate({enter(cursor) {
     if (cursor.to<=skip) return false
-    if (cursor.name==='Image') {
+    if (kind==='Link' && cursor.name==='Image') return false
+    if (cursor.name===kind) {
       const node=cursor.node, url=node.getChild('URL')
       if (url) add(range(url))
       else {
         const ref=node.getChild('LinkLabel')
         const end=node.getChildren('LinkMark')[1]
-        if (end) refs.add(ref && ref.to-ref.from>2 ? label(ref) : normalizeReference(text.slice(node.from+2,end.from)))
+        const start=node.from+(kind==='Image'?2:1)
+        if (end) refs.add(ref && ref.to-ref.from>2 ? label(ref) : normalizeReference(text.slice(start,end.from)))
       }
     } else if (cursor.name==='LinkReference') {
       const node=cursor.node, ref=node.getChild('LinkLabel'), url=node.getChild('URL')
@@ -60,8 +68,9 @@ function collect(text, result, skip=0, outer, project) {
   return definitions
 }
 
-export function images(text) {
-  if (!text.includes('![')) return []
+function references(text,kind) {
+  const marker=kind==='Image'?'![':'['
+  if (!text.includes(marker)) return []
   const result=new Map(), preview={}
   if (text.includes('[^')) {
     notesParser ??= markdownTools(()=>'')
@@ -77,11 +86,11 @@ export function images(text) {
   if (notes) for (const note of notes.values()) {
     for (let i=note.line-1;i<note.endLine;i++) lines[i]=' '.repeat(lines[i].length)
   }
-  const outer=collect(notes?.size ? lines.join('\n') : text,result,end ? doc.line(end).to : 0)
+  const outer=collect(notes?.size ? lines.join('\n') : text,result,kind,end ? doc.line(end).to : 0)
   if (notes) for (const note of notes.values()) {
-    if (!note.number || !note.content.includes('![')) continue
+    if (!note.number || !note.content.includes(marker)) continue
     const body=Text.of(note.content.split('\n'))
-    collect(note.content,result,0,outer,pos=>{
+    collect(note.content,result,kind,0,outer,pos=>{
       const line=body.lineAt(pos)
       // The parser strips the label and continuation indent, not line ends.
       return doc.line(note.line+line.number-1).to-(line.to-pos)
@@ -89,6 +98,9 @@ export function images(text) {
   }
   return [...result.values()].filter(r=>text.slice(r.from,r.to)===r.url).sort((a,b)=>a.from-b.from)
 }
+
+export const images=text=>references(text,'Image')
+export const documentLinks=text=>references(text,'Link')
 
 export function localURLs(text) {
   return [...new Set(images(text).filter(i=>i.relative).map(i=>unescapeAll(i.url)))]

@@ -52,7 +52,8 @@ export default async function treeSmoke(page) {
     const files=new Map([['归档',true],['资料',true],['草案.md',false]])
     window.__TAURI__={core:{invoke:async(command,args={})=>{
       switch (command) {
-        case 'open_workspace': return [1,'笔记']
+        case 'open_workspace': return [1,'笔记',root.slice(0,-1)]
+        case 'workspace_text': return ''
         case 'workspace_entries': {
           const prefix=args.relative?args.relative+'/':''
           return [...files.entries()].filter(([path])=>path.startsWith(prefix)&&!path.slice(prefix.length).includes('/'))

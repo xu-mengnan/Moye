@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { documentImages } from '../src/native.js'
 import { confirmImages, missingImages, saveWithAssets } from '../src/assets.js'
 import { images } from '../src/asset-references.js'
-import { imageChanges, repairMovedImages } from '../src/asset-moves.js'
+import { imageChanges, planReferences, applyReferences } from '../src/asset-moves.js'
 
 const never=()=>assert.fail('Unexpected call')
 const identity=value=>value
@@ -111,19 +111,13 @@ test('folder move retargets nested and outside references but leaves content mov
   assert.deepEqual(imageChanges(picture,'/s/a.md','/s/b.md','/s/a.md','/s/b.md',false),[])
 })
 
-test('scan from the workspace root updates unopened notes inside and outside after approval',async()=>{
+test('preview from workspace root covers unopened notes inside and outside before any move or grant',async()=>{
   const raw='\ufeff🍀\r\n\r\n![封面](../封面.png#p)\n\n![内图](图/a.png)\r\n'
   const other='![引用](../草稿/图/logo.png)\n![同名前缀](../草稿甲/图/logo.png)'
-  const tree={'':['归档','文集'],'归档':['草稿'],'归档/草稿':['a.md'],'文集':['b.md','c.md']}
-  const files={'归档/草稿/a.md':raw,'文集/b.md':other,'文集/c.md':'![图](其他/a.png)'}
-  const params={docs:[],from:'/书/草稿',to:'/书/归档/草稿',directory:true,
-    scope:{id:5,to:'归档/草稿'},modal:async(_,body)=>{
-      assert.match(body,/归档\/草稿\/a.md/)
-      assert.match(body,/文集\/b.md/)
-      assert.doesNotMatch(body,/文集\/c.md/)
-      return {}
-    },apply:never,toast:()=>{}}
-  const writes=[], grants=[]
+  const tree={'':['归档','文集','草稿'],'归档':[],'草稿':['a.md'],'文集':['b.md','c.md']}
+  const files={'草稿/a.md':raw,'文集/b.md':other,'文集/c.md':'![图](其他/a.png)'}
+  const params={docs:[],old:'草稿',target:'归档/草稿',directory:true,root:{id:5,path:'/书'}}
+  const writes=[],grants=[]
   const send=async(command,args)=>{
     if (command==='workspace_entries') return tree[args.relative].map(name=>({name,directory:!name.endsWith('.md')}))
     if (command==='workspace_text') return files[args.relative]
@@ -132,64 +126,69 @@ test('scan from the workspace root updates unopened notes inside and outside aft
     if (command==='save_rebased') {writes.push(args);return {...args,version:'v2'}}
     never()
   }
-  await repairMovedImages({...params,modal:async()=>null},send)
+  const plan=await planReferences(params,send)
+  assert.deepEqual(plan.jobs.map(j=>j.relative),['文集/b.md','归档/草稿/a.md'])
   assert.equal(writes.length,0)
   assert.equal(grants.length,0)
-  await repairMovedImages(params,send)
+  files['归档/草稿/a.md']=raw
+  const result=await applyReferences(plan,{docs:[],from:'/书/草稿',to:'/书/归档/草稿',apply:never},send)
+  assert.deepEqual(result,{savedCount:2,failures:[]})
   assert.deepEqual(writes,[
     {path:'/书/文集/b.md',version:'v1',text:other.replace('../草稿/','../归档/草稿/')},
     {path:'/书/归档/草稿/a.md',version:'v1',text:raw.replace('../封面','../../封面')}
   ])
 })
 
-test('directory scans stop on cancellation or a disclosed limit without silent writes',async()=>{
-  const notices=[], reads=[]
-  const params={docs:[],from:'/书/图',to:'/书/图片',directory:true,scope:{id:2,to:'图片'},
-    modal:never,apply:never,toast:value=>notices.push(value)}
+test('directory scans stop on cancellation or a disclosed limit without writes',async()=>{
+  const reads=[]
+  let stop=false
+  const params={docs:[],old:'图',target:'图片',directory:true,root:{id:2,path:'/书'}}
   const send=async(command,args)=>{
     if (command==='workspace_entries') return [{name:'a.md'},{name:'b.md'},{name:'c.md'}]
-    if (command==='workspace_text') {reads.push(args.relative);return picture}
+    if (command==='workspace_text') {reads.push(args.relative);stop=true;return picture}
     never()
   }
-  const controller=new AbortController()
-  await repairMovedImages({...params,signal:controller.signal},(command,args)=>{
-    if (command==='workspace_text') controller.abort()
-    return send(command,args)
-  })
+  const cancelled=await planReferences({...params,stopped:()=>stop},send)
   assert.deepEqual(reads,['a.md'])
-  assert.match(notices[0],/已停止检查/)
-  let prompt
-  await repairMovedImages({...params,entryLimit:2,modal:async(_,body)=>{prompt=body;return null}},send)
-  assert.match(prompt,/已达到 2 个条目/)
+  assert.equal(cancelled.stats.stopped,true)
+  const limited=await planReferences({...params,limit:2},send)
+  assert.equal(limited.stats.limited,true)
+  assert.equal(limited.stats.count,2)
   assert.deepEqual(reads,['a.md','a.md','b.md'])
 })
 
 test('a folder scan updates an unsaved outside buffer only within the selected tree',async()=>{
   const inside={path:'C:\\资料\\日记.md',loaded:true,version:'v1',raw:'原稿',text:'原稿\n'+picture}
   const outside={...inside,path:'C:\\资料库\\日记.md'}
-  const options={docs:[inside,outside],from:'C:\\资料\\图',to:'C:\\资料\\图片',directory:true,scope:{id:1,to:'图片'},
-    apply(doc,changes,text){assert.equal(doc,inside);doc.text=text},modal:async()=>({}),toast:()=>{}}
-  await repairMovedImages(options,async(command)=>{
+  const docs=[inside,outside]
+  const send=async command=>{
     if (command==='workspace_entries') return [{name:'日记.md'}]
     if (command==='workspace_open') return inside.path
     if (command==='peek_doc') return {text:'原稿',version:'v1'}
     never()
-  })
+  }
+  const plan=await planReferences({docs,root:{path:'C:\\资料',id:1},old:'图',target:'图片',directory:true},send)
+  assert.equal(plan.jobs[0].rows[0].draft,true)
+  await applyReferences(plan,{docs,from:'C:\\资料\\图',to:'C:\\资料\\图片',
+    apply(doc,changes,text){assert.equal(doc,inside);doc.text=text}},send)
   assert.equal(inside.text,'原稿\n'+picture.replace('图/','./图片/'))
   assert.equal(inside.disk,'原稿')
   assert.equal(outside.text,'原稿\n'+picture)
 })
 
 test('a concurrent external change prevents both disk and buffer rewrites',async()=>{
-  const doc={path:'/书/归档/a.md',text:picture+'\n草稿',raw:picture,disk:picture,loaded:true,version:'v1'}
-  const notices=[]
-  await repairMovedImages({docs:[doc],from:'/书/a.md',to:doc.path,directory:false,scope:{id:4,to:'归档/a.md'},
-    modal:async()=>({}),toast:t=>notices.push(t),apply:never},async(command)=>{
+  const doc={path:'/书/a.md',text:picture+'\n草稿',raw:picture,disk:picture,loaded:true,version:'v1'}
+  const docs=[doc]
+  const plan=await planReferences({docs,root:{path:'/书',id:4},old:'a.md',target:'归档/a.md',directory:false},
+    async command=>command==='workspace_entries'?[{name:'a.md'}]:never())
+  doc.path='/书/归档/a.md'
+  const result=await applyReferences(plan,{from:'/书/a.md',to:doc.path,docs,apply:never},async command=>{
     if (command==='workspace_open') return doc.path
     if (command==='peek_doc') return {text:'外部更新',version:'v2'}
     never()
   })
-  assert.match(notices[0],/未能检查或更新/)
+  assert.equal(result.savedCount,0)
+  assert.match(result.failures[0].reason,/磁盘文件已变化/)
   assert.equal(doc.text,picture+'\n草稿')
   assert.equal(doc.version,'v1')
 })

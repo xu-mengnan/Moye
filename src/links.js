@@ -4,7 +4,7 @@ export function parseLocalLink(url) {
   if (typeof url!=='string' || !url.trim()) return null
   const raw=url.trim(), hash=raw.indexOf('#')
   try {
-    const path=decodeURIComponent(hash<0?raw:raw.slice(0,hash)).replaceAll('\\','/')
+    const path=decodeURIComponent((hash<0?raw:raw.slice(0,hash)).split('?',1)[0]).replaceAll('\\','/')
     const anchor=hash<0?'':decodeURIComponent(raw.slice(hash+1))
     if (/[\x00-\x1f\x7f]/.test(path+anchor) || /^[\/]/.test(path) || /[:?]/.test(path)) return null
     if (path && !/\.(?:md|markdown|mdown|mkd|mdx|txt)$/i.test(path)) return null

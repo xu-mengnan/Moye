@@ -26,11 +26,11 @@ export default async function assetSmoke(page) {
           return [path(args.from),doc.path]
         }
         case 'workspace_text':
-          if (args.relative==='引用.md') {
+          if (args.relative==='引用.md' && window.slowScan) {
             await new Promise(resolve=>{window.finishImageRead=resolve})
             return '![图](图/照片.png)'
           }
-          return doc.text
+          return args.relative==='引用.md'?'![图](图/照片.png)':doc.text
         case 'read_doc': case 'peek_doc':return args.version===doc.version ? null : {...doc}
         case 'image':{
           if (!window.pictures) throw Error('缺少图片')
@@ -76,7 +76,7 @@ export default async function assetSmoke(page) {
   await page.locator('#menu').getByRole('menuitem',{name:'移动到…'}).click()
   await btn('归档',dialog).click()
   await btn('移动到这里',dialog).click()
-  await btn('更新图片路径',dialog).click()
+  await btn('移动并更新路径',dialog).click()
   await page.locator('[data-file="归档/游记.md"]').waitFor()
   const fixed=await page.evaluate(()=>window.fixed)
   assert.equal(fixed.version,'v1')
@@ -90,13 +90,15 @@ export default async function assetSmoke(page) {
   assert.equal(attempt.version,'v2')
   assert.equal(attempt.copySpans[0].relative,'../图/照片.png')
   assert.match(attempt.text,/未保存/)
+  await page.evaluate(()=>{window.slowScan=true})
   await page.locator('[data-entry="图"] .tree-actions').click()
   await page.locator('#menu').getByRole('menuitem',{name:'重命名'}).click()
   await dialog.locator('input[name=name]').fill('图集')
   await btn('确认重命名',dialog).click()
   await btn('停止检查',dialog).click()
   await page.evaluate(()=>window.finishImageRead?.())
-  await page.locator('[data-entry="图集"]').waitFor()
+  await page.locator('#toast').filter({hasText:'已停止检查'}).waitFor()
+  assert.equal(await page.locator('[data-entry="图集"]').count(),0)
   assert.equal(await page.evaluate(()=>window.writes),1)
   assert.match(await editor.innerText(),/\.\.\/图\/照片\.png[\s\S]*未保存/)
   await act('read')
