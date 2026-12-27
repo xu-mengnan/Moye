@@ -145,5 +145,5 @@ export function settingsForm(prefs,desktop) {
     '<label class="option">记录本地历史版本<input type="checkbox" name="history" '+(prefs.history?'checked':'')+'></label>'+
     '<label class="option">加载网络图片<input type="checkbox" name="remote" '+(prefs.remote?'checked':'')+'></label>'+
     '<small>开启后，预览会向图片所在的网站请求内容。本地草稿仅供恢复，请定期保存 .md 文件。</small>'+
-    '<small>墨页 0.7.0　·　离线 Markdown 编辑器</small>','应用')
+    '<small>墨页 0.8.0　·　离线 Markdown 编辑器</small>','应用')
 }

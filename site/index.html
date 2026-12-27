@@ -19,7 +19,7 @@
 <a class="navbutton" href="editor/">在线体验</a></nav></header>
 <main>
 <section class="hero">
-<a class="news" href="https://github.com/xu-mengnan/Moye/releases/tag/v{{version}}"><b>v{{version}}</b> 自动保存、历史对比与草稿备份 ↗</a>
+<a class="news" href="https://github.com/xu-mengnan/Moye/releases/tag/v{{version}}"><b>v{{version}}</b> PDF 导出与大纲整理 ↗</a>
 <h1>打开即写，<em>落笔成章</em>。</h1>
 <p>一款轻量的中文 Markdown 编辑器。<br>无需登录，离线写作，直接保存到你的文件夹。</p>
 <div class="actions"><a href="#download" class="solid"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载墨页</a>
@@ -28,7 +28,7 @@
 </section>
 <section class="wrap preview" id="preview">
 <h2>从一页手记，到一本技术笔记</h2>
-<div class="switch" role="group" aria-label="切换界面预览"><button data-img="day" aria-pressed="true">日常写作</button><button data-img="table" aria-pressed="false">编辑表格</button><button data-img="tech" aria-pressed="false">代码与公式</button><button data-img="night" aria-pressed="false">深色模式</button></div>
+<div class="switch" role="group" aria-label="切换界面预览"><button data-img="day" aria-pressed="true">日常写作</button><button data-img="outline" aria-pressed="false">整理大纲</button><button data-img="pdf" aria-pressed="false">导出 PDF</button><button data-img="table" aria-pressed="false">编辑表格</button><button data-img="tech" aria-pressed="false">代码与公式</button><button data-img="night" aria-pressed="false">深色模式</button></div>
 <a href="editor/" aria-label="打开在线编辑器"><img width="1320" height="880" id="screen" src="day.png" alt="墨页日常写作界面"></a>
 <div class="columns">
 <div><h3>找到那一段笔记</h3><p>用「搜索 → 全局搜索」查找整个文件夹里的正文，按 Enter 跳到匹配的那一行。沿着链接读到另一篇笔记，按 Alt + ← 回到原处。</p></div>
@@ -47,6 +47,8 @@
 </div></section>
 <section class="wrap faq" id="faq">
 <h2>常见问题</h2>
+<details><summary>怎样把整节内容移到前面？</summary><p>按 Ctrl / ⌘ + Shift + H 查找标题，在编辑或源码模式下把标题拖到大纲里的新位置。正文和下级章节会一起移动。右键可以复制、删除或调整整节级别，按 Ctrl / ⌘ + Z 可撤销。</p></details>
+<details><summary>怎样导出带目录和页码的 PDF？</summary><p>选择「文件 → 导出 PDF」，勾选目录、书签和页码，在预览里点击目录检查跳转。可以按标题层级或指定章节换页。文稿在设备上排版，浏览器会下载 PDF，桌面版可以选择保存位置。</p></details>
 <details><summary>原来右上角的「更多操作」在哪里？</summary><p>顶部菜单栏按用途分组。「文件」里可以另存、导出或查看历史版本，「视图」里可以折叠全部标题，「工具」里可以检查外部修改或打开设置。点击菜单名后，移到其他菜单名上即可切换。也可以按 F10 打开菜单，用左右方向键切换菜单，上下方向键选择命令，按 Enter 执行，按 Esc 关闭。</p></details>
 <details><summary>怎样搜索还没打开的笔记？</summary><p>打开文件夹，按 Ctrl / ⌘ + Alt + F 搜索正文。未保存的修改也能搜到。最多显示 500 处匹配，文件夹搜索最多遍历 50,000 个条目，跳过大于 16 MiB 的磁盘文档。</p></details>
 <details><summary>浏览器里可以整理文件夹吗？</summary><p>获得目录写入权限后可以新建文档和文件夹。恢复目录和检查外部修改需要浏览器支持并授予相应权限。只导入文件清单时，下次需重新选择文件夹。移动和重命名请使用桌面版。</p></details>

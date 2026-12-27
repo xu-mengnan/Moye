@@ -21,6 +21,7 @@ import { bindCopy } from './syntax.js'
 import { relocationPlan } from './relocation.js'
 import { bindReaderFolding, revealInReader, foldReader, readerIndex } from './folding.js'
 import { createOutline } from './outline.js'
+import { exportPDF } from './pdf/dialog.js'
 import { localImages } from './local-images.js'
 
 const app = $('#app'), reader = $('#reader'), article = $('#reader article')
@@ -39,7 +40,7 @@ function imageSrc(url) {
 const {render,analyze} = markdownTools(imageSrc)
 let store, docs, current, editor, mode = 'live', lastMode = 'live'
 let headings=[], analysisTimer, selectedDoc, rendering = 0
-let printing=false, closing=false, backingUp=false, ready=false, opening=Promise.resolve(), lastCaption=''
+let printing=false, exporting=false, closing=false, backingUp=false, ready=false, opening=Promise.resolve(), lastCaption=''
 const autosave=autoSave({
   enabled:()=>prefs.autosave===true,
   blocked:doc=>closing || backingUp || workspace.busy() || document.querySelector('dialog[open]') ||
@@ -394,6 +395,7 @@ async function requestClose() {
   if (workspace?.busy()) return toast('正在整理文件，请稍后再退出')
   closeTable()
   if ($('#dialog').open) {$('#dialog').close();return}
+  if (exporting) return toast('正在导出 PDF，请稍候再退出')
   if (backingUp) return toast('请等待草稿操作完成')
   if (document.querySelector('dialog[open]')) {document.querySelector('dialog[open]').close();return}
   if (docs.some(d=>d.writing)) return toast('正在保存，请稍候再退出')
@@ -798,7 +800,7 @@ function menuItems(group) {
       ['save','保存','save'],['saveAs','另存为…','save'],
       ...(!desktop?[['download','下载 Markdown 副本','download']]:[]),
       ['history','历史版本','clock'],['backup','草稿备份与恢复…','download'],null,
-      ['html','导出 HTML','source'],['print','打印 / 导出 PDF','print']
+        ['html','导出 HTML','source'],['pdf','导出 PDF…','download'],['print','系统打印…','print']
     ]
     case 'edit': {
       const {undo,redo}=editor.info()
@@ -852,6 +854,16 @@ async function action(id,button) {
     case 'download': {
       const copy = {...current, handle:null}
       return saveFile(copy,true,null,true).then(result=>toast(result.message))
+    }
+    case 'pdf': {
+      if (printing || exporting || backingUp || workspace.busy()) return toast('请等待当前操作完成')
+      exporting=true
+      try {
+        if (!await confirmImages(current,modal,()=>current)) return
+        refresh()
+        await exportPDF(current,render,headings,()=>current)
+      } finally {exporting=false}
+      return
     }
     case 'html':
       if (await confirmImages(current,modal,()=>current) && await exportPage(current,render))
@@ -1014,7 +1026,7 @@ function listen() {
   document.addEventListener('visibilitychange',() => {if (document.hidden) {persistView();store.flushAll()}})
   window.addEventListener('beforeunload',event => {
     persistView()
-    if (store.atRisk() || backingUp || autosave.waiting() || docs.some(d=>d.writing)) {
+    if (store.atRisk() || backingUp || exporting || autosave.waiting() || docs.some(d=>d.writing)) {
       store.flushAll()
       event.preventDefault()
       event.returnValue=true

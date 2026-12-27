@@ -65,7 +65,7 @@ def package(exe=None):
         "README.md", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "src-tauri/build.rs",
         "src-tauri/tauri.conf.json",
     ]]
-    for folder in ["src", "test", "src-tauri/icons", "src-tauri/src", "desktop", "desktop/association"]:
+    for folder in ["src", "src/pdf", "test", "src-tauri/icons", "src-tauri/src", "desktop", "desktop/association"]:
         paths.extend(p for p in (ROOT / folder).iterdir() if p.is_file())
     for folder in [".github", "site", "scripts", "docs"]:
         paths.extend(p for p in (ROOT / folder).rglob("*") if p.is_file()

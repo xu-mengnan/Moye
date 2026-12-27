@@ -53,6 +53,13 @@ test('0.7.0 covers opt-in saving, recovery and portable backup limits',()=>{
   checkReleaseLinks(notes,'v0.6.0','v0.7.0')
 })
 
+test('0.8.0 documents PDF controls, section operations, fixes and versioned downloads',()=>{
+  const notes=releaseNotes(log,'0.8.0')
+  for (const term of ['导出 PDF','PDF 书签','页边距','指定章节','大纲搜索与章节整理','四项修复','取消另存为','创建副本','手写锚点'])
+    assert.ok(notes.includes(term))
+  checkReleaseLinks(notes,'v0.7.0','v0.8.0')
+})
+
 test('do not publish missing, duplicate, incomplete or stale release notes', () => {
   assert.throws(() => releaseNotes(log, '9999.0.0'))
   assert.throws(() => releaseNotes(log + '\n' + log, '0.3.0'))

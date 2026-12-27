@@ -2,11 +2,16 @@ import { build } from 'esbuild'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve, relative, dirname, join } from 'node:path'
 
-const read = path => readFile(path, 'utf8')
+// Keep the single-file release reproducible across working trees with
+// different line endings, including the CSS string used in HTML exports.
+const read = async path => (await readFile(path, 'utf8')).replaceAll('\r\n','\n')
 const bundle = await build({
   entryPoints: ['src/main.js'], bundle: true, write: false, minify: true,
   format: 'iife', target: ['chrome105', 'safari16'], metafile: true,
-  loader: {'.svg':'dataurl', '.css':'text'}, legalComments: 'inline'
+  loader: {'.svg':'dataurl'}, legalComments: 'inline',
+  plugins:[{name:'inline-styles', setup(build) {
+    build.onLoad({filter:/\.css$/},async ({path})=>({contents:await read(path),loader:'text'}))
+  }}]
 })
 
 // Keep third-party notices inside the portable file, even when it travels alone.
@@ -30,7 +35,7 @@ for (const file of Object.keys(bundle.metafile.inputs)) {
     folder = dirname(folder)
   }
 }
-const css = (await Promise.all(['base','prose','live','workspace','completions','table','folding'].map(name => read('src/' + name + '.css')))).join('\n')
+const css = (await Promise.all(['base','prose','live','workspace','completions','table','folding','pdf'].map(name => read('src/' + name + '.css')))).join('\n')
 // Only bundle WOFF2. Keep the rules in a separate style element so static
 // exports can include them when (and only when) they contain math.
 const katex = 'node_modules/katex/'

@@ -2,6 +2,7 @@
 
 mod assets;
 mod files;
+mod pdf;
 mod workspace;
 use files::Document;
 use std::{
@@ -322,6 +323,33 @@ async fn export_html(window: WebviewWindow, name: String, text: String) -> Resul
     Ok(true)
 }
 #[tauri::command]
+async fn export_pdf(
+    window: WebviewWindow,
+    name: String,
+    data: String,
+    source: Option<String>,
+) -> Result<Option<String>, String> {
+    let bytes = pdf::decode(&data)?;
+    let mut dialog = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("导出 PDF")
+        .set_file_name(suggested(&name, "文档.pdf"))
+        .add_filter("PDF 文档", &["pdf"]);
+    if let Some(path) = source.filter(|s| window.state::<Session>().check(s).is_ok()) {
+        if let Some(dir) = Path::new(&path).parent() {
+            dialog = dialog.set_directory(dir);
+        }
+    }
+    let choice = dialog.blocking_save_file();
+    let Some(choice) = choice else {
+        return Ok(None);
+    };
+    let path = choice.into_path().map_err(|_| "请选择本地文件")?;
+    pdf::save(&path, &bytes).map(Some)
+}
+#[tauri::command]
 fn caption(window: WebviewWindow, title: String) {
     let _ = window.set_title(&title);
 }
@@ -407,6 +435,7 @@ fn main() {
             save_doc,
             export_backup,
             export_html,
+            export_pdf,
             caption,
             open_link,
             quit

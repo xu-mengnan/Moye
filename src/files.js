@@ -30,7 +30,7 @@ export async function importFile(file,handle) {
 
 export function download(name, text, mime) {
   const link = document.createElement('a')
-  const url = URL.createObjectURL(new Blob([text], {type:mime + ';charset=utf-8'}))
+  const url = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], {type:mime + ';charset=utf-8'}))
   link.href = url
   link.download = name
   document.body.append(link)

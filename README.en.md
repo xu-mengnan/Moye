@@ -25,7 +25,13 @@ A lightweight, local-first Markdown editor with a Chinese interface. Edit the li
 
 The Windows binary is unsigned. The macOS app is ad hoc signed and has not been notarized by Apple. Check SHA256SUMS.txt on the release page. If your system blocks the app, try the browser version or build from source.
 
-## What's new in v0.7.0
+## What's new in v0.8.0
+
+- **Organize a long document.** Press Ctrl / ⌘ + Shift + H to filter the outline by title or level. Drag a heading to move its section with all child sections. Right-click to copy, duplicate, delete, promote or demote it. Each change takes one undo. [Outline screenshot](docs/images/outline.png)
+- **Export a PDF offline.** Choose 文件 → 导出 PDF to preview pages and customize the paper, margins, headers, footers and page breaks. Generate a linked table of contents, page numbers and hierarchical bookmarks. [PDF preview](docs/images/pdf.png)
+- **Four fixes.** A cancelled Save As resumes pending autosave. Scrolling a long document updates the outline faster. Duplicates retain their image base. HTML exports resolve links written with the original heading text.
+
+## Saving and recovery
 
 - **Optional autosave.** In 工具 → 设置, enable 自动保存到原文件 to write to authorized files after three seconds of inactivity. It defaults to off. Save manually after a conflict, a restore or clearing the entire document.
 - **Selective recovery.** Open 文件 → 历史版本 → 对比当前 to compare an earlier version with your current text. Choose individual changes to restore, then review and save. A single undo reverses the restore.
@@ -52,7 +58,7 @@ The Windows binary is unsigned. The macOS app is ad hoc signed and has not been 
 - On desktop, pasted images go into a sibling `.assets` directory by default. New drafts embed images until first save. Include the image folder when sharing the Markdown file. The browser edition embeds inserted images.
 - Use Ctrl / ⌘ + S to save. Desktop saves check for external changes and stage writes in the same directory. Closing a tab keeps the local draft.
 - Preview and restore local versions via 文件 → 历史版本. Saving is a separate step. Up to 20 text snapshots per document, 100 MiB total. Drafts and versions do not sync across devices. Back up files before clearing storage.
-- Use the 文件 menu to export standalone HTML with loaded local images or print to PDF. Remote images are off by default. Review embedded content before sharing.
+- Use the 文件 menu to export standalone HTML or PDF with local images. PDF exports include searchable text and embed math and diagrams as images. Remote images are off by default. Review embedded content before sharing. Ctrl / ⌘ + P opens the system print dialog.
 
 ## Development
 

@@ -1,5 +1,47 @@
 # 墨页更新记录
 
+## [v0.8.0](https://github.com/xu-mengnan/Moye/releases/tag/v0.8.0) · 2026-12-27
+
+这一版方便整理和分享长篇文稿。可以在大纲里把一节连同正文和子章节移到新位置，再直接导出带页码、可点击目录和分级书签的 PDF。桌面版与浏览器版都可以离线完成。
+
+[使用指南](docs/usage.md) · [隐私说明](https://github.com/xu-mengnan/Moye/blob/v0.8.0/docs/privacy.md)
+
+### 导出 PDF
+
+- 在「文件 → 导出 PDF」查看分页预览。用箭头或页码框切换页面，点「适合宽度」放大查看。可以设置纸张、横竖方向、字号和四边页边距。桌面版可选保存位置，浏览器会请求下载。原有打印入口改名为「系统打印」，快捷键仍是 Ctrl / ⌘ + P。
+- 勾选目录后，墨页按所选标题层级生成带页码的目录，点击可跳转。原文已有的 `[TOC]` 不会重复显示。PDF 书签独立于目录，保留标题层级。可在页眉和页脚使用文档标题、当前章节、页码和总页数，也可以按层级或指定章节另起一页。
+- 代码按页面宽度换行，表格跨页时重复表头，超高图片等比缩小。正文可搜索和复制，公式和图表以图片嵌入。排版依赖本机可用字体，网络图片需允许跨域读取。分享前请核对预览和缺图提示。单份 PDF 上限为 96 MiB。
+
+[查看 PDF 导出示例](https://github.com/xu-mengnan/Moye/blob/v0.8.0/docs/images/pdf.png)
+
+### 大纲搜索与章节整理
+
+- 点击「文档大纲」旁的放大镜，或按 Ctrl / ⌘ + Shift + H。按关键词和标题层级筛选，用方向键选择，按 Enter 跳转。
+- 在编辑或源码模式下拖动标题，整节会随之移动。右键或点击「…」可以复制原文、创建章节副本、与同级章节交换位置、删除整节或调整标题级别。每次修改均可一次撤销。
+- 操作范围包含未在筛选结果中显示的子章节。阅读模式可以搜索、跳转和复制。引用和列表内部的标题只支持跳转。含有同名标题时，请检查调整后的手写锚点。
+
+[查看大纲操作示例](https://github.com/xu-mengnan/Moye/blob/v0.8.0/docs/images/outline.png)
+
+### 四项修复
+
+- 等待自动保存时取消另存为，原来的自动保存会重新计时。因冲突、恢复旧稿等原因暂停的文稿仍需手动确认。
+- 阅读包含大量标题的长文时，滚动到文末不再为每个标题重复查找对应的大纲项。
+- 从最近文档创建副本时保留相对路径图片的来源。桌面版把副本保存到其他目录时可复制图片。浏览器中，解除一个副本的图片关联不会影响原稿。
+- 修复手写锚点在阅读时能跳转、导出 HTML 后失效的问题。例如 `[查看](#API)` 可以跳到 `## API`，也支持带空格的标题。
+
+### 升级与兼容性
+
+文稿、草稿和历史记录无需迁移。导出 PDF 不修改原文件。大纲编辑会修改正文，开启自动保存后，修改会按原设置写回。请先保存重要文稿并备份图片。需要回退时，保存修改、退出程序，再替换为 [v0.7.0](https://github.com/xu-mengnan/Moye/releases/tag/v0.7.0) 的文件。回退程序不会撤销已写入磁盘的修改。
+
+### 下载与安装
+
+- [Windows 10 / 11 x64](https://github.com/xu-mengnan/Moye/releases/download/v0.8.0/Moye-Windows-x64.zip) 解压后运行 `墨页.exe`，需要 WebView2。
+- [macOS 13 及以上](https://github.com/xu-mengnan/Moye/releases/download/v0.8.0/Moye-macOS-universal.zip) 兼容 Apple Silicon 与 Intel，解压后将 `墨页.app` 拖入「应用程序」。
+- [浏览器离线版](https://github.com/xu-mengnan/Moye/releases/download/v0.8.0/Moye-Offline.html) 下载后用现代浏览器打开。
+- [SHA-256 校验清单](https://github.com/xu-mengnan/Moye/releases/download/v0.8.0/SHA256SUMS.txt) 用于核对以上三个文件。
+
+Windows 版未做商业代码签名，macOS 版使用临时签名，未经 Apple 公证。[查看全部改动](https://github.com/xu-mengnan/Moye/compare/v0.7.0...v0.8.0)
+
 ## [v0.7.0](https://github.com/xu-mengnan/Moye/releases/tag/v0.7.0) · 2026-12-19
 
 这版集中改进保存与恢复。写作时可以让墨页自动保存原文件。误删一段话后，可以从旧稿中只取回这一段，保留后来改过的其他内容。换电脑前，还可以一次备份多篇本地草稿。
