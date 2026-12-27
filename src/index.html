@@ -41,9 +41,22 @@
       <section id="toc">
         <div class="side-heading">
           <button class="fold" data-action="toc" aria-expanded="true" data-icon="down">文档大纲</button>
-          <button class="icon-btn push" data-action="top" data-icon="up" title="回到文首"></button>
+          <button class="icon-btn push" data-action="outlineSearch" data-icon="search" title="搜索与筛选标题" aria-controls="outline-tools" aria-expanded="false"></button>
+          <button class="icon-btn" data-action="top" data-icon="up" title="回到文首"></button>
+        </div>
+        <div id="outline-tools" hidden>
+          <input type="search" placeholder="搜索标题" aria-label="搜索标题" autocomplete="off">
+          <select aria-label="标题层级">
+            <option value="">全部层级</option>
+            <option value="1">仅一级</option><option value="2">仅二级</option>
+            <option value="3">仅三级</option><option value="4">仅四级</option>
+            <option value="5">仅五级</option><option value="6">仅六级</option>
+            <option value="-2">一至二级</option><option value="-3">一至三级</option>
+            <option value="-4">一至四级</option><option value="-5">一至五级</option>
+          </select>
         </div>
         <nav class="rows" aria-label="文档大纲" id="outline"></nav>
+        <p id="outline-empty" class="empty" hidden></p>
       </section>
     </div>
     <footer>

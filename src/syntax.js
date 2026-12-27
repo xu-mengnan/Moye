@@ -78,7 +78,7 @@ export async function exportDiagrams(tokens) {
   return diagrams
 }
 
-export async function copyCode(button, text) {
+export async function copyText(text) {
   let success = false
   try {
     await navigator.clipboard.writeText(text)
@@ -98,6 +98,11 @@ export async function copyCode(button, text) {
       active?.focus({preventScroll:true})
     }
   }
+  return success
+}
+
+export async function copyCode(button, text) {
+  const success=await copyText(text)
   const label = text => {
     if (button.hasAttribute('aria-label')) button.setAttribute('aria-label',text)
     else button.textContent=text

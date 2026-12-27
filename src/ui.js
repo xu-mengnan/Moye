@@ -8,7 +8,7 @@ export const mod = mac ? '⌘' : 'Ctrl'
 const keys = {
   new:'N',open:'O',save:'S',saveAs:'Shift+S',find:'F',undo:'Z',redo:'Shift+Z',
   bold:'B',italic:'I',strike:'Shift+X',link:'K',code:'E',source:'/',read:'Shift+M',focus:'Shift+F',
-  sidebar:'Shift+L',print:'P'
+  sidebar:'Shift+L',outlineSearch:'Shift+H',print:'P'
 }
 const shortcut = id => keys[id] ? mod + '+' + keys[id] : ''
 const toolset = [
@@ -130,7 +130,7 @@ export function keyHelp() {
   lines.push(['打开顶部菜单','F10'],['Markdown 语法补全','行首 / 或 Ctrl+空格'],['打开文件夹',mod+'+Shift+O'],['关闭标签',mod+'+W'],['切换标签','Ctrl+Tab'],
     ['搜索文件夹正文',mod+'+Alt+F'],['打开本地链接',mod+'+单击'],['后退 / 前进','Alt+← / →'],
     ['折叠全部标题',mod+'+Alt+['],['展开全部标题',mod+'+Alt+]'])
-  lines.splice(4,0,['正文 / 标题',mod+'+0 ~ 6'])
+  lines.splice(4,0,['搜索与筛选标题',shortcut('outlineSearch')],['正文 / 标题',mod+'+0 ~ 6'])
   modal('键盘快捷键',lines.map(([a,b]) => '<div class="option">'+a+'<kbd>'+b+'</kbd></div>').join('')+'<small>部分组合键由浏览器保留，可在独立窗口使用。按 Esc 退出专注。</small>')
 }
 export function settingsForm(prefs,desktop) {

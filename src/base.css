@@ -78,8 +78,31 @@ header{height:var(--top)}
 .row .icon-btn{width:26px;height:26px;margin-right:6px;display:none}
 .row:is(.active,:hover,:focus-within) .icon-btn{display:flex}
 #toc{margin-top:20px;border-top:1px solid var(--edge);padding-top:17px}
-#outline{margin:0 4px 0 15px}
-#outline button{position:relative;width:100%;font-size:13.5px;height:33px;border-radius:0 5px 5px 0;padding-left:calc(14px + var(--level)*15px);border-left:1px solid var(--edge);color:var(--muted)}
+#outline{margin:0 2px 0 12px}
+#outline-tools{display:flex;align-items:center;gap:5px;margin:1px 4px 9px}
+#toc.collapsed :is(#outline-tools,#outline-empty){display:none}
+#outline-tools :is(input,select){height:30px;font-size:12px;padding:3px 5px}
+#outline-tools input{flex:1;min-width:0}
+#outline-tools select{width:78px}
+#outline .outline-row{display:flex;align-items:center;position:relative;border-left:1px solid var(--edge);border-radius:0 5px 5px 0}
+#outline button{position:relative;flex:1;min-width:0;font-size:13.5px;height:33px;border-radius:0 5px 5px 0;padding:0 4px 0 calc(11px + var(--level)*13px);color:var(--muted)}
+#outline .outline-row:is(:hover,:focus-within,.moving){background:var(--hover)}
+#outline .outline-more{opacity:0;display:grid;place-items:center;flex:none;width:24px;height:25px;cursor:pointer;color:var(--muted);border-radius:5px}
+#outline .outline-more:is(:hover,:focus-visible){background:var(--tint);color:var(--accent)}
+#outline .outline-row:is(:hover,:focus-within) .outline-more{opacity:1}
+@media(hover:none){#outline .outline-more{opacity:1}}
+#outline .outline-row button:hover:not(:disabled){background:none;color:var(--ink)}
+#outline .moving{opacity:.55}
+#outline .drop-before:before,#outline .drop-after:after{position:absolute;left:0;right:0;content:"";height:2px;background:var(--accent);z-index:2}
+#outline .drop-before:before{top:-1px}
+#outline .drop-after:after{bottom:-1px}
+#outline .drop-before,#outline .drop-after{background:var(--tint)}
+#outline .outline-row button.selected{color:var(--accent);font-weight:600}
+#outline .outline-row button:focus-visible{outline-offset:-2px}
+#outline .outline-row button.hint{background:var(--tint)}
+#outline .outline-row button span{pointer-events:none}
+#outline .outline-row button[aria-current]{font-weight:600}
+#outline.dragging,#outline.dragging button{cursor:grabbing}
 #outline .selected{color:var(--accent);font-weight:600}
 #outline .selected:before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:2px;background:var(--accent);border-radius:3px}
 .empty{font-size:13px;color:var(--muted);margin:11px 7px}

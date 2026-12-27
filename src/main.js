@@ -19,7 +19,8 @@ import { EditorView } from '@codemirror/view'
 import { createWorkspace } from './workspace.js'
 import { bindCopy } from './syntax.js'
 import { relocationPlan } from './relocation.js'
-import { bindReaderFolding, revealInReader, foldReader, readerIndex, headingAt } from './folding.js'
+import { bindReaderFolding, revealInReader, foldReader, readerIndex } from './folding.js'
+import { createOutline } from './outline.js'
 import { localImages } from './local-images.js'
 
 const app = $('#app'), reader = $('#reader'), article = $('#reader article')
@@ -27,7 +28,7 @@ const reading=readerIndex(reader,article,()=>headings)
 const narrow = matchMedia('(max-width:900px)')
 const archive=versionArchive()
 const checkpoints=new Map()
-let workspace,external,viewTimer
+let workspace,external,viewTimer,outline
 const prefs = {images:'folder', history:true, autosave:false, font:'sans',width:'792',zoom:100,remote:false,dark:false, ...preferences('settings',{})}
 function imageSrc(url) {
   if (url === coverURI) return mountain
@@ -128,11 +129,7 @@ function position() {
   if (mode!=='read') highlight(line)
 }
 function highlight(line) {
-  const i=headingAt(headings,line)
-  const nav = $('#outline')
-  if (nav.children[i]?.classList.contains('selected')) return
-  nav.querySelector('.selected')?.classList.remove('selected')
-  if (headings.length) nav.children[i]?.classList.add('selected')
+  outline?.highlight(line)
 }
 
 function refresh() {
@@ -142,13 +139,12 @@ function refresh() {
   editor?.setPreview(preview,info.headings)
   $('#count').textContent = info.count.toLocaleString('zh-CN')+' 字'
   $('#time').innerHTML = icon('clock')+'约 '+Math.ceil(info.count/400)+' 分钟阅读'
-  if (JSON.stringify(headings)!==JSON.stringify(info.headings) || !$('#outline').childElementCount) {
+  const changed=JSON.stringify(headings)!==JSON.stringify(info.headings)
+  if (changed) {
     headings = info.headings
     reading.invalidate()
-    const min = headings.reduce((a,h)=>Math.min(a,h.level),6)
-    $('#outline').innerHTML = headings.map(h => '<button data-action="jump" data-line="'+h.line+'" style="--level:'+(h.level-min)+'" title="'+esc(h.title)+'"><span>'+esc(h.title)+'</span></button>').join('') ||
-      '<p class="empty">添加标题后会显示在这里</p>'
   }
+  outline.update(headings,preview.sections,changed)
   position()
 }
 function checkpoint(doc,text,reason) {
@@ -822,7 +818,8 @@ function menuItems(group) {
       ['reset','恢复默认字号','reset']
     ]
     case 'search': return [
-      ['find','查找与替换','search'],['workspaceSearch','全局搜索','workspaceSearch',mod+'+Alt+F']
+      ['find','查找与替换','search'],['outlineSearch','搜索与筛选标题','book'],
+      ['workspaceSearch','全局搜索','workspaceSearch',mod+'+Alt+F']
     ]
     case 'tools': return [
       ...(current.path || current.handle?[['compare','检查外部修改','file']]:[]),
@@ -844,6 +841,9 @@ async function action(id,button) {
     case 'compare': return current.writing ? toast('请等待文件保存完成') : external.resolve(current)
     case 'dismissChange': return external.dismiss()
     case 'workspaceSearch': return workspace.search()
+    case 'outlineSearch':
+      app.classList.remove('no-side','focused')
+      return outline.search(button?.closest('#toc')?undefined:true)
     case 'openFolder': return workspace.pick()
     case 'retryImages': return retryImages(current,toast)
     case 'new': return fresh()
@@ -1054,6 +1054,7 @@ async function start() {
   workspace=createWorkspace({docs,modal,moved,locate,recordLocation,checkExternal:()=>external.poll(),
     busy:()=>closing,active:()=>current,activate,queueOpen,receive,fresh,error,toast,flush:doc=>store.flush(doc)})
   editor = createEditor($('#editor'),render,imageSrc,changed,position,refresh)
+  outline=createOutline({editor,active:()=>current,readOnly:()=>mode==='read',refresh,analyze,jump})
   external=trackExternal({active:()=>current,blocked:()=>closing || workspace.busy(),modal,toast,status:updateStatus,
     apply:applyExternal,saveCopy:doc=>save(true,doc)})
   listen()

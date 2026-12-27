@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import tableSmoke from './table-browser.mjs'
 import treeSmoke from './tree-browser.mjs'
 import foldingSmoke from './folding-browser.mjs'
+import outlineSmoke from './outline-browser.mjs'
 import markdownSmoke from './markdown-browser.mjs'
 import workspaceSmoke from './workspace-smoke.js'
 import smoke from './browser-smoke.js'
@@ -97,6 +98,7 @@ try {
   console.log('PASS visual table editing')
   await foldingSmoke(await watch())
   console.log('PASS heading folding')
+  await outlineSmoke(await watch())
   await treeSmoke(await watch())
   console.log('PASS file tree management')
   await workspaceSmoke(await watch())
