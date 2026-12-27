@@ -4,7 +4,7 @@ import { installInlineMarks } from './inline-marks.js'
 import { installFootnotes } from './footnotes.js'
 import { installMath } from './math.js'
 import { installCode, exportDiagrams } from './syntax.js'
-import { parseLocalLink, headingId } from './links.js'
+import { parseLocalLink, headingId, headingLookup } from './links.js'
 
 export const coverURI = 'moye://mountains'
 export const imageData = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/]+=*$/i
@@ -48,7 +48,7 @@ export function markdownTools(imageSrc) {
     return self.renderToken(tokens,i,options)
   }
   function parse(source, show, exporting=false, preview) {
-    const env = {}, headings = [], sections = [], ids = new Set()
+    const env = {}, headings = [], sections = [], ids = new Set(), nextSuffix = new Map()
     let count = 0
     const tokens = md.parse(source, env)
     for (let i = 0; i < tokens.length; i++) {
@@ -56,8 +56,9 @@ export function markdownTools(imageSrc) {
       if (t.type === 'heading_open') {
         const title = textOf(tokens[i+1]).trim() || '无标题'
         const base = headingId(title)
-        let id = base, n = 1
+        let id = base, n = nextSuffix.get(base) || 1
         while (ids.has(id)) id = base + '-' + n++
+        nextSuffix.set(base,n)
         ids.add(id)
         t.attrSet('id', 'section-' + id)
         headings.push({level:Number(t.tag[1]), line:t.map[0]+1, title, id})
@@ -86,6 +87,7 @@ export function markdownTools(imageSrc) {
       return {headings, count}
     }
     env.headings = headings
+    const lookup=headingLookup(headings)
     for (const t of tokens) {
       if (t.type !== 'inline') continue
       for (const child of t.children) {
@@ -94,7 +96,9 @@ export function markdownTools(imageSrc) {
         if (link.startsWith('#')) {
           let id
           try { id = decodeURIComponent(link.slice(1)) } catch { continue }
-          if (ids.has(id)) child.attrSet('href', '#section-' + encodeURIComponent(id))
+          if (!id || (/^fn(?:ref)?-\d+(?:-\d+)?$/.test(id) && env.footnotes?.size)) continue
+          const heading=lookup(id)
+          if (heading) child.attrSet('href', '#section-' + encodeURIComponent(heading.id))
         }
       }
     }

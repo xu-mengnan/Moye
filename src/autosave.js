@@ -19,7 +19,7 @@ export function autoSave({enabled,blocked,write,committed,failed,status,delay=30
   const timers=new Map(), running=new Map(), paused=new WeakMap()
   function cancel(doc) {
     clearTimeout(timers.get(doc))
-    timers.delete(doc)
+    return timers.delete(doc)
   }
   function pause(doc,reason) {
     cancel(doc)

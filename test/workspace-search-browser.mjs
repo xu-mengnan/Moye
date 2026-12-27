@@ -9,7 +9,7 @@ async function restoredPermission(browser) {
   const errors=[]
   page.on('pageerror',err=>errors.push(err.message))
   try {
-    const html=await readFile(new URL('../墨页.html',import.meta.url),'utf8')
+    const html=await readFile(process.env.MOYE_OFFLINE_PATH || new URL('../墨页.html',import.meta.url),'utf8')
     await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:html}))
     await page.addInitScript(()=>{
       const proto=FileSystemDirectoryHandle.prototype

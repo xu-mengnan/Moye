@@ -211,6 +211,7 @@ async fn save_doc(
     name: String,
     text: String,
     as_new: bool,
+    image_base: Option<String>,
     asset_spans: Option<Vec<[usize; 2]>>,
     copy_spans: Option<Vec<assets::CopySpan>>,
 ) -> Result<Option<assets::Saved>, String> {
@@ -232,8 +233,14 @@ async fn save_doc(
             .set_title("保存 Markdown 文档")
             .set_file_name(suggested(&name, "未命名.md"))
             .add_filter("Markdown 和文本", TYPES);
-        if let Some(source) = path.as_ref().filter(|s| session.check(s).is_ok()) {
-            if let Some(dir) = Path::new(source).parent() {
+        // A copy may inherit the image directory, never the original write binding.
+        let source = path
+            .as_deref()
+            .or(image_base.as_deref())
+            .filter(|p| session.check(p).is_ok())
+            .map(Path::new);
+        if let Some(source) = source {
+            if let Some(dir) = source.parent() {
                 dialog = dialog.set_directory(dir)
             }
         }
@@ -245,10 +252,6 @@ async fn save_doc(
             dest.set_extension("md");
         }
         let spans = asset_spans.as_deref().unwrap_or_default();
-        let source = path
-            .as_deref()
-            .filter(|p| session.check(p).is_ok())
-            .map(Path::new);
         let copies = copy_spans.as_deref().unwrap_or_default();
         if dest.is_symlink() {
             return Err("请另存为普通文件".into());

@@ -79,6 +79,14 @@ test('UTF-8 with or without a BOM preserves LF, CRLF and CR on save', () => {
   assert.deepEqual(decodeDocument(new ArrayBuffer(0)), { text: '', bom: false, eol: '\n' })
 })
 
+test('export resolves title aliases like the reader and keeps unrecognized fragments intact', async()=>{
+  const doc='## API\n## Go 并发\n## API\n\n[一](#API) [二](#Go%20并发) [三](#api-1) [四](#缺失) [五](#section-api) [六](#) [七](./x.md#API)'
+  const html=await render(doc,{exporting:true})
+  assert.deepEqual([...html.matchAll(/href="([^"]+)"/g)].map(m=>decodeURIComponent(m[1])),
+    ['#section-api','#section-go-并发','#section-api-1','#缺失','#section-api','#','./x.md#API'])
+  assert.deepEqual(analyze('# API\n# API-1\n# API\n# API').headings.map(h=>h.id),['api','api-1','api-2','api-3'])
+})
+
 test('binary and malformed UTF-8 files fail before editing', () => {
   assert.throws(() => decodeDocument(Uint8Array.of(0x61, 0, 0x62).buffer))
   assert.throws(() => decodeDocument(Uint8Array.of(0xc3, 0x28).buffer))

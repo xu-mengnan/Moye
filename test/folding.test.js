@@ -3,10 +3,29 @@ import assert from 'node:assert/strict'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { foldEffect, foldedRanges, unfoldEffect } from '@codemirror/language'
-import { headingEffects, headingFolding, headingRanges, foldEditor } from '../src/folding.js'
+import { headingEffects, headingFolding, headingRanges, foldEditor, readerIndex, headingAt } from '../src/folding.js'
 import { markdownTools } from '../src/markdown.js'
 
 const {analyze}=markdownTools(()=>'')
+test('scroll lookup is logarithmic after indexing, tracks layout and skips folded headings',()=>{
+  let queries=0, reads=0, scroll=0, hidden=false
+  const headings=Array.from({length:2000},(_,i)=>({id:String(i),line:i*4+1}))
+  const article={querySelectorAll(){
+    queries++
+    return headings.map(({id},i)=>({id:'section-'+id,getClientRects:()=>hidden && i>100?[]:[1],
+      getBoundingClientRect(){reads++;return {top:100+i*100-scroll}}}))
+  }}
+  const index=readerIndex({getBoundingClientRect:()=>({top:100})},article,()=>headings)
+  for(const i of [0,100,758,1924,1999]) {
+    scroll=i*100
+    assert.equal(headingAt(headings,index.line()),i)
+  }
+  assert.equal(queries,1)
+  assert.ok(reads<=55)
+  hidden=true
+  index.invalidate()
+  assert.equal(index.line(),401)
+})
 function fixture(doc) {
   const view={
     state:EditorState.create({doc,extensions:[headingFolding()]}),

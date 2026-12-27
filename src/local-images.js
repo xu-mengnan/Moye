@@ -54,5 +54,7 @@ export function localImages(files) {
     return html.replace(pattern, (tag, prefix, url) => images.has(url) ? prefix + images.get(url) + '"' : tag)
   }
 
-  return { get count() { return full.size }, resolve, dispose, embed }
+  // Reuse the File objects, never another draft's revocable blob URLs.
+  return { get count() { return full.size }, resolve, dispose, embed,
+    clone:()=>localImages(full.values()) }
 }

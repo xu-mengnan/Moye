@@ -39,6 +39,15 @@ test('blocked paths and non-raster files never get blob URLs', t => {
   assert.equal(create.mock.callCount(), 0)
 })
 
+test('each cloned draft can detach and reattach images independently',()=>{
+  const a=localImages([image('图/a.png')]),b=a.clone()
+  const first=a.resolve('a.png'),second=b.resolve('a.png')
+  assert.ok(first && second && first!==second)
+  a.dispose()
+  assert.equal(b.resolve('a.png'),second)
+  b.dispose()
+})
+
 test('HTML export reads referenced files only once and preserves unrelated content', async t => {
   const previous = globalThis.FileReader
   t.after(() => {

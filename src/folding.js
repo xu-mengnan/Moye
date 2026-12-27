@@ -178,7 +178,7 @@ const readers = new WeakMap()
 const level = el => /^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : 0
 
 function paint(article) {
-  const {buttons, closed} = readers.get(article)
+  const {buttons, closed, changed} = readers.get(article)
   let parent = 0
   for (const child of article.children) {
     const rank=level(child)
@@ -191,14 +191,15 @@ function paint(article) {
       if (!parent && collapsed) parent=rank
     }
   }
+  changed?.()
 }
 
-export function bindReaderFolding(article, current=()=>article) {
+export function bindReaderFolding(article, current=()=>article, changed) {
   const rebuild=()=>{
     const doc=current()
     if (!doc) return
     const buttons=new Map(), closed=doc.closedHeadings ??= new Set()
-    readers.set(article,{buttons,closed})
+    readers.set(article,{buttons,closed,changed})
     for (const child of article.children) {
       const rank=level(child), next=child.nextElementSibling
       if (!rank || !next || (level(next) && level(next)<=rank)) continue
@@ -215,6 +216,38 @@ export function bindReaderFolding(article, current=()=>article) {
   }
   new MutationObserver(rebuild).observe(article,{childList:true})
   rebuild()
+}
+
+function lastBefore(items,previous) {
+  let lo=0, hi=items.length
+  while (lo<hi) {
+    const mid=(lo+hi)>>>1
+    if (previous(items[mid])) lo=mid+1
+    else hi=mid
+  }
+  return lo-1
+}
+
+export const headingAt=(headings,line)=>Math.max(0,lastBefore(headings,h=>h.line<=line))
+
+// Index visibility only when content or folds change. Read the actual
+// positions during binary search: late image loads and zoom move the text.
+export function readerIndex(reader,article,headings) {
+  let entries
+  return {
+    invalidate(){entries=null},
+    line(){
+      if (!entries) {
+        const lines=new Map(headings().map(h=>['section-'+h.id,h.line]))
+        entries=[]
+        for (const el of article.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+          if (lines.has(el.id) && el.getClientRects().length) entries.push({el,line:lines.get(el.id)})
+        }
+      }
+      const top=reader.getBoundingClientRect().top+60
+      return entries[lastBefore(entries,e=>e.el.getBoundingClientRect().top<=top)]?.line || 1
+    }
+  }
 }
 
 export function foldReader(article,close) {

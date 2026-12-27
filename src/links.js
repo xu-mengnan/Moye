@@ -22,6 +22,18 @@ export function findHeading(headings,anchor) {
     headings.find(h=>h.id===headingId(anchor)) || headings.find(h=>'section-'+h.id===anchor)
 }
 
+// Same precedence as interactive navigation. A repeated title refers to its
+// first occurrence, whereas an explicit slug can select any occurrence.
+export function headingLookup(headings) {
+  const ids=new Map(), titles=new Map()
+  for (const h of headings) {
+    ids.set(h.id,h)
+    if (!titles.has(h.title)) titles.set(h.title,h)
+  }
+  return anchor=>ids.get(anchor) || titles.get(anchor) || ids.get(headingId(anchor)) ||
+    (anchor.startsWith('section-') && ids.get(anchor.slice(8)))
+}
+
 // Used only to match a document that already has a grant. Never create a
 // new read grant from a link. User-selected folders have their own resolver.
 export function siblingPath(base,relative) {

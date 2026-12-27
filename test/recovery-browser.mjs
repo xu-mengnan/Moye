@@ -30,7 +30,7 @@ export default async function recoverySmoke(page) {
       }
     }
     window.showOpenFilePicker=async()=>[handle]
-    window.showSaveFilePicker=async()=>{fixture.pickers++;throw new DOMException('不应打开','AbortError')}
+    window.showSaveFilePicker=async()=>{fixture.pickers++;throw new DOMException('取消','AbortError')}
   })
   await act('open')
   await page.locator('#filename').filter({hasText:'路线.md'}).waitFor()
@@ -43,6 +43,9 @@ export default async function recoverySmoke(page) {
   await editor.focus()
   await press('Control+a')
   await type('从南门出发\n中间\n周日返程')
+  await state('等待自动保存')
+  await fileMenu('saveAs')
+  await page.waitForFunction(()=>window.disk.pickers===1)
   await state('等待自动保存')
   await state('已保存到文件')
   const disk=()=>page.evaluate(()=>window.disk)
@@ -72,7 +75,7 @@ export default async function recoverySmoke(page) {
   await press('Control+End')
   await type('，带伞')
   await state('自动保存暂停')
-  assert.deepEqual(await disk(),{writes:2,pickers:0,permission:'prompt',text:'从北门出发\n中间\n周日返程'})
+  assert.deepEqual(await disk(),{writes:2,pickers:1,permission:'prompt',text:'从北门出发\n中间\n周日返程'})
   console.log('PASS authorized browser autosave, selective history, undo, manual resume and permission loss')
 
   await fileMenu('new')

@@ -19,10 +19,11 @@ import { EditorView } from '@codemirror/view'
 import { createWorkspace } from './workspace.js'
 import { bindCopy } from './syntax.js'
 import { relocationPlan } from './relocation.js'
-import { bindReaderFolding, revealInReader, foldReader } from './folding.js'
+import { bindReaderFolding, revealInReader, foldReader, readerIndex, headingAt } from './folding.js'
 import { localImages } from './local-images.js'
 
 const app = $('#app'), reader = $('#reader'), article = $('#reader article')
+const reading=readerIndex(reader,article,()=>headings)
 const narrow = matchMedia('(max-width:900px)')
 const archive=versionArchive()
 const checkpoints=new Map()
@@ -127,8 +128,7 @@ function position() {
   if (mode!=='read') highlight(line)
 }
 function highlight(line) {
-  let i = 0
-  while (i+1 < headings.length && headings[i+1].line <= line) i++
+  const i=headingAt(headings,line)
   const nav = $('#outline')
   if (nav.children[i]?.classList.contains('selected')) return
   nav.querySelector('.selected')?.classList.remove('selected')
@@ -144,6 +144,7 @@ function refresh() {
   $('#time').innerHTML = icon('clock')+'约 '+Math.ceil(info.count/400)+' 分钟阅读'
   if (JSON.stringify(headings)!==JSON.stringify(info.headings) || !$('#outline').childElementCount) {
     headings = info.headings
+    reading.invalidate()
     const min = headings.reduce((a,h)=>Math.min(a,h.level),6)
     $('#outline').innerHTML = headings.map(h => '<button data-action="jump" data-line="'+h.line+'" style="--level:'+(h.level-min)+'" title="'+esc(h.title)+'"><span>'+esc(h.title)+'</span></button>').join('') ||
       '<p class="empty">添加标题后会显示在这里</p>'
@@ -665,14 +666,16 @@ async function save(as,doc=current) {
     if (!as && doc.text===doc.disk) return true
   }
   if (doc.writing) return
-  autosave.cancel(doc)
+  const waiting=autosave.cancel(doc)
+  const {id,path,handle}=doc
+  let cancelled=false
   doc.writing = true
   const prior=doc.disk, snapshot=doc.text
   try {
     const conflict = () => external.resolve(doc,true)
     if (desktop) {
       const result=await saveWithAssets(doc,as,portable,conflict,prefs.images,native,modal)
-      if (!result) return false
+      if (!result) {cancelled=as;return false}
       external.reset(doc)
       const old=doc.path
       const same=docs.find(d=>d!==doc && pathKey(d.path)===pathKey(result.path))
@@ -716,9 +719,15 @@ async function save(as,doc=current) {
       toast(result.message)
       return result.saved
     }
+  } catch (err) {
+    cancelled=as && err.name==='AbortError'
+    throw err
   } finally {
     doc.writing=false
-    if (snapshot!==doc.text && doc.text!==doc.disk) autosave.schedule(doc)
+    // A cancelled Save As interrupted a previously scheduled edit. Never
+    // start a new write for a paused draft, or redirect it to a new file.
+    const resume=cancelled && waiting && doc.id===id && path===doc.path && handle===doc.handle
+    if ((resume || snapshot!==doc.text) && doc.text!==doc.disk) autosave.schedule(doc)
     if (doc===current) updateStatus()
   }
 }
@@ -878,9 +887,16 @@ async function action(id,button) {
     case 'switch': return activate(docs[button.dataset.i])
     case 'rename': return rename(current)
     case 'docrename': return rename(selectedDoc)
-    case 'clone':
-      if (selectedDoc.path && !await activate(selectedDoc)) return
-      return create(draft(selectedDoc.name.replace(/(\.[^.]+)$/,' 副本$1'),selectedDoc.path?current.text:selectedDoc.text))
+    case 'clone': {
+      const source=selectedDoc
+      if (source.path && (!await activate(source) || source!==current)) return
+      const copy=draft(source.name.replace(/(\.[^.]+)$/,' 副本$1'),source.text)
+      Object.assign(copy,{imageBase:source.path || source.imageBase,photoRefs:source.photoRefs?.slice(),
+        eol:source.eol,bom:source.bom,changedDraft:true,artwork:source.artwork})
+      if (source.images?.clone) copy.images=source.images.clone()
+      else if (copy.imageBase) attach(copy)
+      return create(copy)
+    }
     case 'remove': return removeDoc(selectedDoc)
     case 'sidebar': app.classList.toggle('no-side');return
     case 'focus': app.classList.toggle('focused');return
@@ -944,7 +960,7 @@ async function action(id,button) {
 }
 function listen() {
   bindCopy(article,()=>current)
-  bindReaderFolding(article,()=>current)
+  bindReaderFolding(article,()=>current,reading.invalidate)
   editor.view.dom.addEventListener('moye-open-local-link',event=>openDocumentLink(event.detail).catch(error))
   editor.view.scrollDOM.addEventListener('scroll',scheduleView,{passive:true})
   app.addEventListener('click',scheduleView)
@@ -1009,13 +1025,7 @@ function listen() {
   reader.onscroll = () => {
     if (mode!=='read') return
     scheduleView()
-    let line=1
-    for (const title of article.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
-      if (!title.getClientRects().length) continue
-      if (title.offsetTop>reader.scrollTop+60) break
-      line = headings.find(h=>'section-'+h.id===title.id)?.line || line
-    }
-    highlight(line)
+    highlight(reading.line())
   }
   reader.onclick = e => {
     const link = e.target.closest('a[href^="#"],a[data-document]')

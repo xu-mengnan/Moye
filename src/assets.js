@@ -116,7 +116,7 @@ export async function saveWithAssets(doc, as, portable, conflict, mode, send = n
   const result = await writeNative(doc,as,portable,conflict,async (command,args) => {
     if (args.asNew) {
       const refs=mode!=='embed' && doc.photoRefs || []
-      const paths=doc.path ? localURLs(snapshot).map(relativeImage) : []
+      const paths=doc.path || doc.imageBase ? localURLs(snapshot).map(relativeImage) : []
       let copy=paths.length>0
       if (copy && modal) {
         const choice=await modal('另存带图文档',
@@ -130,7 +130,10 @@ export async function saveWithAssets(doc, as, portable, conflict, mode, send = n
         try {planned = await plan(snapshot,args.text,refs,copy)}
         catch (error) {if (copy) throw error; failed = true}
         if (refs.length) args.assetSpans = planned.filter(p=>!p.relative).map(p=>p.span)
-        if (copy) args.copySpans = planned.filter(p=>p.relative).map(({span,relative})=>({span,relative}))
+        if (copy) {
+          args.copySpans = planned.filter(p=>p.relative).map(({span,relative})=>({span,relative}))
+          if (!doc.path && doc.imageBase) args.imageBase=doc.imageBase
+        }
       }
     }
     saved = await send(command,args)
