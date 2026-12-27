@@ -59,7 +59,8 @@ export async function bundleDialog(doc,active,workspace) {
     if (missing.length) {
       confirm.textContent='仍然导出 ZIP'
       status.classList.add('warn')
-      notes.push('缺少的图片将保留原引用。可取消后补图，或通过「工具 → 关联图片文件夹」指定图片来源。')
+      notes.push('缺少的图片将保留原引用。可取消后补图。'+
+        (desktop && path?'':'也可通过「工具 → 关联图片文件夹」指定图片来源。'))
     }
     if (updated) notes.push('将更新包内 '+updated+' 处图片引用，解压时请保留 .assets 文件夹。')
     if (remote) notes.push(remote+' 处网络图片保留网址，不会下载。')

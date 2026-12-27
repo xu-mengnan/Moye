@@ -17,7 +17,9 @@ export default async function referencesSmoke(page) {
         case 'workspace_open':return path(a.relative)
         case 'read_doc':return doc(relative)
         case 'peek_doc':return a.version===doc(relative).version?null:doc(relative)
-        case 'workspace_text':return files[a.relative]
+        case 'workspace_text':
+          if (state.hold) await new Promise(resolve=>{window.resumeRead=resolve})
+          return files[a.relative]
         case 'workspace_move':
           state.moves++
           files[a.to]=files[a.from]
@@ -37,12 +39,12 @@ export default async function referencesSmoke(page) {
   const dialog=page.locator('#dialog'),editor=page.locator('.cm-content')
   const press=key=>page.keyboard.press(key)
   const state=()=>page.evaluate(()=>window.linksQA)
-  const run=async()=>{
-    await page.locator('[data-entry="接口.md"] .tree-actions').click()
+  const run=async(from='接口.md',to='新 API #1.md',pending=false)=>{
+    await page.locator('[data-entry="'+from+'"] .tree-actions').click()
     await page.locator('#menu').getByRole('menuitem',{name:'重命名'}).click()
-    await dialog.locator('input[name=name]').fill('新 API #1.md')
+    await dialog.locator('input[name=name]').fill(to)
     await dialog.locator('footer .primary').click()
-    await dialog.locator('#move-review').waitFor()
+    await dialog.locator(pending?'#move-progress':'#move-review').waitFor()
   }
   await page.locator('[data-file="首页.md"]').click()
   await page.locator('#filename').filter({hasText:'首页.md'}).waitFor()
@@ -75,5 +77,23 @@ export default async function referencesSmoke(page) {
   await page.locator('#position').filter({hasText:'已选'}).waitFor()
   assert.equal(await page.evaluate(()=>getSelection().toString()),'./新%20API%20%231.md#不存在')
   assert.deepEqual((await state()).writes,['首页.md'])
+  await page.evaluate(()=>{window.linksQA.hold=true})
+  await run('新 API #1.md','终稿.md',true)
+  await dialog.getByRole('button',{name:'停止检查'}).click()
+  await page.evaluate(()=>{window.linksQA.hold=false;window.resumeRead()})
+  await page.locator('#toast').filter({hasText:'已停止检查'}).waitFor()
+  const before=await state()
+  assert.equal(before.moves,1)
+  assert.ok(before.files['新 API #1.md'])
+  await run('新 API #1.md','终稿.md')
+  await dialog.locator('.select-files input').uncheck()
+  assert.ok(await dialog.locator('footer .primary').isDisabled())
+  await dialog.locator('.skip-update').click()
+  await page.locator('[data-file="终稿.md"]').waitFor()
+  const after=await state()
+  assert.equal(after.moves,2)
+  assert.deepEqual(after.writes,before.writes)
+  assert.equal(after.files['首页.md'],before.files['首页.md'])
+  assert.equal(after.files['终稿.md'],before.files['新 API #1.md'])
   console.log('PASS preview before rename, cancellation, selective link updates, unsaved draft and broken link navigation')
 }

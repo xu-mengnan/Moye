@@ -53,7 +53,7 @@ console.log(JSON.stringify({
   CFBundleDocumentTypes: [{
     CFBundleTypeName: md.name, CFBundleTypeRole: md.role, LSHandlerRank: 'Alternate',
     CFBundleTypeExtensions: md.ext, CFBundleTypeMIMETypes: [md.mimeType],
-    LSItemContentTypes: [uti], NSExportableTypes: ['public.html', 'com.adobe.pdf']
+    LSItemContentTypes: [uti], NSExportableTypes: ['public.html', 'com.adobe.pdf', 'public.zip-archive']
   }],
   UTImportedTypeDeclarations: [{
     UTTypeIdentifier: uti, UTTypeDescription: md.description, UTTypeConformsTo: ['public.plain-text'],

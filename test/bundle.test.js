@@ -58,3 +58,21 @@ test('missing images and remote URLs remain unchanged, embedded artwork is handl
   assert.equal(bundleTitle('..\\..\\文档.md').includes('\\'),false)
   assert.ok(bundleTitle('NUL.doc.md').startsWith('_'))
 })
+
+test('portable bundles deduplicate in a local WebView without SubtleCrypto and flag invalid embedded data',async()=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'crypto')
+  Object.defineProperty(globalThis,'crypto',{value:{},configurable:true})
+  try {
+    const text='![a](a.png) ![b](b.png) ![c](c.png) ![d](data:image/png;base64,A)'
+    const plan=await planBundle({name:'例.md',text},{read:async path=>({
+      bytes:new Uint8Array([0,path==='b.png'?2:1]),extension:'png'
+    })})
+    assert.equal(plan.assets.length,2)
+    assert.deepEqual(plan.assets[0].sources,['a.png','c.png'])
+    assert.equal(plan.missing[0].source,'嵌入图片 1')
+    assert.ok(Buffer.from(plan.markdown).toString().endsWith('![d](data:image/png;base64,A)'))
+  } finally {
+    if (original) Object.defineProperty(globalThis,'crypto',original)
+    else delete globalThis.crypto
+  }
+})

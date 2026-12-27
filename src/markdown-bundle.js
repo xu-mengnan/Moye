@@ -62,7 +62,7 @@ async function checkPicture(bytes,extension) {
 }
 
 async function imageKey(bytes) {
-  if (!globalThis.crypto?.subtle) return bytes
+  if (!globalThis.crypto?.subtle) return null
   const hash=await crypto.subtle.digest('SHA-256',bytes)
   return Array.from(new Uint8Array(hash)).join('.')
 }
@@ -78,7 +78,7 @@ export async function planBundle(doc,{read,cover,progress=async()=>{}}) {
     if (/^(?:https?:|\/\/)/i.test(url)) {remote++;continue}
     const data=imageData.test(url)
     if (url!==coverURI && !data && !item.relative) {
-      if (url.startsWith('data:')) retained++
+      if (/^data:/i.test(url)) retained++
       else missing.push({source:url.slice(0,220),why:'请使用相对路径'})
       continue
     }
@@ -91,14 +91,16 @@ export async function planBundle(doc,{read,cover,progress=async()=>{}}) {
         await checkPicture(picture.bytes,picture.extension)
       } catch(err) {
         if (err.name==='AbortError') throw err
-        if (data) retained++
-        else missing.push({source,why:err.message || '无法读取'})
+        missing.push({source,why:err.message || '无法读取'})
         seen.set(key,null)
         continue
       }
       const {bytes,extension}=picture
       const digest=await imageKey(bytes)
-      let asset=byContent.get(digest)
+      // A local WebView may lack SubtleCrypto. Still deduplicate equal
+      // content and keep different pictures with identical sizes separate.
+      let asset=digest?byContent.get(digest):assets.find(a=>
+        a.bytes.length===bytes.length && bytes.every((b,i)=>a.bytes[i]===b))
       if (!asset) {
         size+=bytes.length
         if (size>maxBytes) throw Error(large)
@@ -109,7 +111,7 @@ export async function planBundle(doc,{read,cover,progress=async()=>{}}) {
         names.add(filename.toLowerCase())
         asset={bytes,path:folder+'/'+filename,url:'./'+quote(folder)+'/'+quote(filename),sources:[]}
         assets.push(asset)
-        byContent.set(digest,asset)
+        if (digest) byContent.set(digest,asset)
       }
       asset.sources.push(source)
       seen.set(key,asset)
