@@ -4,7 +4,7 @@ import {needsSave} from './history.js'
 import {preferences, remember, uid} from './library.js'
 import {decodeDocument} from './markdown.js'
 import {workspaceSearch, maxSearchBytes} from './workspace-search.js'
-import {localRelative, linkTarget, savedHandle, saveHandle} from './workspace-state.js'
+import {localRelative, linkTarget, workspaceTarget, savedHandle, saveHandle} from './workspace-state.js'
 import {createInBrowser, documentName, inside, join, moveDialog, nameDialog, parentPath, showOperations} from './tree-operations.js'
 
 const order = new Intl.Collator('zh-CN', {numeric:true, sensitivity:'base'})
@@ -13,11 +13,16 @@ const compare = (a,b) => Number(b.directory)-Number(a.directory) || order.compar
 // Browsers without File System Access supply a flat list via webkitdirectory.
 // Keep references to the selected File objects, never read an entire tree at once.
 export function folderFromFiles(files) {
-  const root = {children:new Map()}
+  const root = {children:new Map(),pictures:new Map()}
   for (const file of files) {
     const [folder,...parts] = file.webkitRelativePath.split('/')
-    if (!folder || !parts.length || !documentName.test(parts.at(-1))) continue
+    if (!folder || !parts.length) continue
     if (parts.some(name=>!name || name.startsWith('.'))) continue
+    if (/\.(png|jpe?g|jfif|gif|webp|avif)$/i.test(parts.at(-1))) {
+      root.pictures.set(file.webkitRelativePath,file)
+      continue
+    }
+    if (!documentName.test(parts.at(-1))) continue
     root.name ??= folder
     if (folder!==root.name) continue
     let parent = root
@@ -228,6 +233,22 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
     if (!parts?.length || source!==root || handle!==doc.handle ||
         parts.some(part=>part.startsWith('.'))) return
     opened.set(doc,{key:parts.join('/'),handle})
+  }
+  // Read just the image named by this Markdown destination. The picker
+  // grant applies to this workspace only, including paths with "../".
+  async function picture(doc,relative) {
+    const source=root
+    if (desktop || !source) return
+    await resolveHandle(doc)
+    if (source!==root || !relativeOf(doc)) return
+    const key=workspaceTarget(relativeOf(doc),relative)
+    if (!/\.(png|jpe?g|jfif|gif|webp|avif)$/i.test(key)) return
+    if (source.pictures) return source.pictures.get(source.name+'/'+key)
+    let folder=source.handle
+    const parts=key.split('/')
+    for(const part of parts.slice(0,-1)) folder=await folder.getDirectoryHandle(part)
+    const file=await folder.getFileHandle(parts.at(-1))
+    if (source===root) return file.getFile()
   }
   async function restoreBindings(source) {
     let missing=0
@@ -621,5 +642,5 @@ export function createWorkspace({docs,active,activate,queueOpen,receive,fresh,er
       return activate(tabs[(i+tabs.length)%tabs.length])
     }
   }),true)
-  return {sync,status,pick,search,restore,openRelative,rootPath:()=>root?.path,busy:()=>writing}
+  return {sync,status,pick,search,restore,openRelative,picture,rootPath:()=>root?.path,busy:()=>writing}
 }

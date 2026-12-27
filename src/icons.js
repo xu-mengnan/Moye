@@ -1,5 +1,6 @@
 // Original 24-unit stroke icons. Only static paths are used as markup.
 const paths = {
+  archive:'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
   back:'M20 12H4m7-7-7 7 7 7', forward:'M4 12h16m-7-7 7 7-7 7',
   sidebar:'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16',
   plus:'M5 12h14M12 5v14', minus:'M5 12h14',

@@ -7,6 +7,7 @@ import treeSmoke from './tree-browser.mjs'
 import foldingSmoke from './folding-browser.mjs'
 import outlineSmoke from './outline-browser.mjs'
 import pdfSmoke from './pdf-browser.mjs'
+import bundleSmoke from './bundle-browser.mjs'
 import markdownSmoke from './markdown-browser.mjs'
 import workspaceSmoke from './workspace-smoke.js'
 import smoke from './browser-smoke.js'
@@ -101,6 +102,7 @@ try {
   console.log('PASS heading folding')
   await outlineSmoke(await watch())
   await pdfSmoke(await watch())
+  await bundleSmoke(await watch())
   await treeSmoke(await watch())
   console.log('PASS file tree management')
   await workspaceSmoke(await watch())

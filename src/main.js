@@ -22,6 +22,7 @@ import { relocationPlan } from './relocation.js'
 import { bindReaderFolding, revealInReader, foldReader, readerIndex } from './folding.js'
 import { createOutline } from './outline.js'
 import { exportPDF } from './pdf/dialog.js'
+import { bundleDialog } from './bundle-dialog.js'
 import { localImages } from './local-images.js'
 
 const app = $('#app'), reader = $('#reader'), article = $('#reader article')
@@ -395,7 +396,7 @@ async function requestClose() {
   if (workspace?.busy()) return toast('正在整理文件，请稍后再退出')
   closeTable()
   if ($('#dialog').open) {$('#dialog').close();return}
-  if (exporting) return toast('正在导出 PDF，请稍候再退出')
+  if (exporting) return toast('正在导出文件，请稍候再退出')
   if (backingUp) return toast('请等待草稿操作完成')
   if (document.querySelector('dialog[open]')) {document.querySelector('dialog[open]').close();return}
   if (docs.some(d=>d.writing)) return toast('正在保存，请稍候再退出')
@@ -800,7 +801,8 @@ function menuItems(group) {
       ['save','保存','save'],['saveAs','另存为…','save'],
       ...(!desktop?[['download','下载 Markdown 副本','download']]:[]),
       ['history','历史版本','clock'],['backup','草稿备份与恢复…','download'],null,
-        ['html','导出 HTML','source'],['pdf','导出 PDF…','download'],['print','系统打印…','print']
+      ['bundle','导出 Markdown 压缩包…','archive'],['html','导出 HTML','source'],
+      ['pdf','导出 PDF…','download'],['print','系统打印…','print']
     ]
     case 'edit': {
       const {undo,redo}=editor.info()
@@ -855,10 +857,14 @@ async function action(id,button) {
       const copy = {...current, handle:null}
       return saveFile(copy,true,null,true).then(result=>toast(result.message))
     }
-    case 'pdf': {
+    case 'bundle': case 'pdf': {
       if (printing || exporting || backingUp || workspace.busy()) return toast('请等待当前操作完成')
       exporting=true
       try {
+        if (id==='bundle') {
+          if (current.writing) return toast('请等待文档保存完成')
+          return await bundleDialog(current,()=>current,workspace)
+        }
         if (!await confirmImages(current,modal,()=>current)) return
         refresh()
         await exportPDF(current,render,headings,()=>current)

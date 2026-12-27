@@ -1,8 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assets;
+mod binary_export;
 mod files;
-mod pdf;
 mod workspace;
 use files::Document;
 use std::{
@@ -329,14 +329,37 @@ async fn export_pdf(
     data: String,
     source: Option<String>,
 ) -> Result<Option<String>, String> {
-    let bytes = pdf::decode(&data)?;
+    export_binary(window, name, data, source, binary_export::Format::Pdf)
+}
+#[tauri::command]
+async fn export_zip(
+    window: WebviewWindow,
+    name: String,
+    data: String,
+    source: Option<String>,
+) -> Result<Option<String>, String> {
+    export_binary(window, name, data, source, binary_export::Format::Zip)
+}
+
+fn export_binary(
+    window: WebviewWindow,
+    name: String,
+    data: String,
+    source: Option<String>,
+    format: binary_export::Format,
+) -> Result<Option<String>, String> {
+    let bytes = binary_export::decode(&data, format)?;
+    let (title, fallback, label) = match format {
+        binary_export::Format::Pdf => ("导出 PDF", "文档.pdf", "PDF 文档"),
+        binary_export::Format::Zip => ("导出 Markdown 压缩包", "文档.zip", "ZIP 压缩包"),
+    };
     let mut dialog = window
         .dialog()
         .file()
         .set_parent(&window)
-        .set_title("导出 PDF")
-        .set_file_name(suggested(&name, "文档.pdf"))
-        .add_filter("PDF 文档", &["pdf"]);
+        .set_title(title)
+        .set_file_name(suggested(&name, fallback))
+        .add_filter(label, &[format.extension()]);
     if let Some(path) = source.filter(|s| window.state::<Session>().check(s).is_ok()) {
         if let Some(dir) = Path::new(&path).parent() {
             dialog = dialog.set_directory(dir);
@@ -347,7 +370,7 @@ async fn export_pdf(
         return Ok(None);
     };
     let path = choice.into_path().map_err(|_| "请选择本地文件")?;
-    pdf::save(&path, &bytes).map(Some)
+    binary_export::save(&path, &bytes, format).map(Some)
 }
 #[tauri::command]
 fn caption(window: WebviewWindow, title: String) {
@@ -436,6 +459,7 @@ fn main() {
             export_backup,
             export_html,
             export_pdf,
+            export_zip,
             caption,
             open_link,
             quit

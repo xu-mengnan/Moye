@@ -39,6 +39,20 @@ export function download(name, text, mime) {
   setTimeout(() => URL.revokeObjectURL(url),60000)
 }
 
+export async function saveExport(doc,name,file,format) {
+  if (!desktop) {
+    download(name,file,file.type)
+    return true
+  }
+  const data=await new Promise((resolve,reject)=>{
+    const reader=new FileReader()
+    reader.onload=()=>resolve(reader.result.split(',')[1])
+    reader.onerror=()=>reject(Error('无法读取导出数据'))
+    reader.readAsDataURL(file)
+  })
+  return native(format==='zip'?'export_zip':'export_pdf',{name,source:doc.path || null,data})
+}
+
 // Keep the sample portable outside the app by exporting its artwork as an embedded JPEG.
 let jpeg
 export async function portable(text) {

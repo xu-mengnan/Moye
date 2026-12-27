@@ -1,7 +1,7 @@
 import {$,modal,toast} from '../ui.js'
 import {icon} from '../icons.js'
-import {desktop,native} from '../native.js'
-import {download} from '../files.js'
+import {desktop} from '../native.js'
+import {saveExport} from '../files.js'
 import {preferences,remember} from '../library.js'
 import {defaults,layoutPDF,dimensions} from './layout.js'
 import {encodePDF} from './file.js'
@@ -128,15 +128,6 @@ function settings(panel,headings,changed) {
   return read
 }
 
-function base64(file) {
-  return new Promise((resolve,reject)=>{
-    const reader=new FileReader()
-    reader.onload=()=>resolve(reader.result.split(',')[1])
-    reader.onerror=()=>reject(Error('无法读取 PDF 数据'))
-    reader.readAsDataURL(file)
-  })
-}
-
 export async function exportPDF(doc,render,headings,active) {
   const {text,name,images}=doc
   const title=name.replace(/\.[^.]+$/,'') || '文档'
@@ -236,11 +227,7 @@ export async function exportPDF(doc,render,headings,active) {
   clearTimeout(timer)
   preview.close()
   if (!result || !file || !current()) return
-  if (desktop) {
-    const path=await native('export_pdf',{name:title+'.pdf',source:doc.path || null,data:await base64(file)})
-    if (path) toast('已导出 '+layout.pages.length+' 页 PDF · '+path)
-  } else {
-    download(title+'.pdf',file,'application/pdf')
-    toast('已请求下载 '+layout.pages.length+' 页 PDF，请查看下载目录')
-  }
+  const path=await saveExport(doc,title+'.pdf',file,'pdf')
+  if (path) toast(desktop?'已导出 '+layout.pages.length+' 页 PDF · '+path:
+    '已请求下载 '+layout.pages.length+' 页 PDF，请查看下载目录')
 }

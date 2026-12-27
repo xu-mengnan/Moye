@@ -16,7 +16,7 @@ function required() {
 
 // The link parser has already decoded the path once. Normalize literal path
 // components without treating a second %xx sequence as another separator.
-export function linkTarget(current, destination) {
+export function workspaceTarget(current, destination) {
   if (!current) throw required()
   const base=parentPath(current)
   const parts=base ? base.split('/') : []
@@ -32,8 +32,13 @@ export function linkTarget(current, destination) {
       parts.push(part)
     }
   }
-  if (!documentName.test(parts.at(-1) || '')) throw Error('该链接不是可打开的 Markdown 或文本文档')
   return parts.join('/')
+}
+
+export function linkTarget(current, destination) {
+  const target=workspaceTarget(current,destination)
+  if (!documentName.test(target)) throw Error('该链接不是可打开的 Markdown 或文本文档')
+  return target
 }
 
 // Persist the directory handle itself, never a copy of the folder's files.

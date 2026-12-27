@@ -8,7 +8,7 @@ const slash=path=>windows(path) ? path.replaceAll('\\','/') : path
 const parent=path=>path.slice(0,path.lastIndexOf('/'))
 const normalized=raw=>raw.replace(/^\ufeff/,'').replace(/\r\n?/g,'\n')
 // Preserve readable Chinese names but quote URL and Markdown punctuation.
-const quote=name=>name.replace(/[^\p{L}\p{N}._-]/gu,ch=>
+export const quote=name=>name.replace(/[^\p{L}\p{N}._-]/gu,ch=>
   /[!'()*]/.test(ch) ? '%'+ch.charCodeAt(0).toString(16) : encodeURIComponent(ch))
 
 function targetPath(base,relative) {
@@ -50,7 +50,7 @@ export function imageChanges(text,previous,path,from,to,directory) {
 
 // Project LF editor offsets back onto the original file, including a BOM,
 // mixed CR, CRLF and LF endings. Only the selected URL bytes may change.
-function rewrite(text,changes,raw=false) {
+export function rewrite(text,changes,raw=false) {
   let index=raw && text.startsWith('\ufeff') ? 1 : 0
   let units=0, cursor=0, result=''
   for (const {from,to,insert} of changes) {

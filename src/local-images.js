@@ -25,11 +25,15 @@ export function localImages(files) {
     relative.set(key.slice(key.indexOf('/') + 1), file)
   }
 
-  function resolve(url) {
+  function find(url) {
     let key
     try { key = pathKey(decodeURIComponent(url.trim().split(/[?#]/, 1)[0])) }
     catch { return '' }
-    const file = relative.get(key) || full.get(key)
+    return relative.get(key) || full.get(key)
+  }
+
+  function resolve(url) {
+    const file=find(url)
     if (!file) return ''
     if (!urls.has(file)) urls.set(file, URL.createObjectURL(file))
     return urls.get(file)
@@ -55,6 +59,6 @@ export function localImages(files) {
   }
 
   // Reuse the File objects, never another draft's revocable blob URLs.
-  return { get count() { return full.size }, resolve, dispose, embed,
+  return { get count() { return full.size }, resolve, dispose, embed, find,
     clone:()=>localImages(full.values()) }
 }
